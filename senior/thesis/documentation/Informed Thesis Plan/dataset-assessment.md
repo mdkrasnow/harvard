@@ -2,6 +2,20 @@
 
 **Matt Krasnow — October 17, 2026**
 
+**October 22 audit update:** the primary TrpB count is reconciled at 159,129 measured standard-amino-acid genotypes, and exact tag-mapped core-sequence overlap with FLIP2 is complete. Geometry, training-only replicate checks and an initial-count-only coverage audit are recorded in the [experimental specification](experimental-specification.md), §§15–36. A prior TrpB target display is now confirmed, but its row identity within the proposed evaluation is unknown. Holdout custody remains uncertified, and the failed matched-regression tests keep protein training paused. The portfolio recommendation below is the earlier planning assessment.
+
+## Current audit disposition
+
+| Item | Verified result / remaining limit |
+|---|---|
+| Source and geometry | The measured-member hashes and 32 disjoint complete neighborhoods are pinned; the genotype selection is unchanged. |
+| Initial technical coverage | All 4,771 frozen-role genotypes have positive initial counts. At the descriptive 100-read tier, only 4/32 complete balls have that depth in both replicates at every vertex. No tier was used to replace a ball. |
+| Assay uncertainty | The 256-training-row replicate audit supplies an assumption-dependent noise estimate. It does not certify low-depth held-out variants, post-selection censoring or shared calibration errors. |
+| Independent confirmation | The tag-mapped FLIP2 sequences are the same source experiment. Historical outcome custody remains uncertified; a reshuffle cannot make previously examined outcomes pristine. |
+| Advancement | Direct-scalar prediction has not beaten its matched regression control. A new prospective application hypothesis and a protected evaluation/QC plan are needed before a new protein run. |
+
+This audit supports a stop decision, not a claim that the dataset is unusable for every exploratory study. Initial-count covariates were analyzed separately from fitness/growth outcomes; the importer’s full string-payload access is recorded explicitly. Any future confirmatory outcome-quality check must preserve the declared protection boundary rather than release held-out growth values during model design.
+
 ## Recommended dataset portfolio
 
 Use **TrpB and GB1 for the main measured-neighborhood experiments**, **ThermoMPNN's curated MegaScale data for stability prediction across protein backgrounds**, and **the Poelwijk fluorescent-protein landscape for a small, complete pilot**. Use the four GFP landscapes as a later test of transfer between related proteins. CreiLOV is a strong optional second fluorescence benchmark.

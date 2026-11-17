@@ -4,6 +4,8 @@
 **Date:** October 17, 2026  
 **Based on:** Thesis Proposal, September 29, 2026
 
+**October 22 experimental update:** the question hierarchy below remains the earlier planning framework. The [experimental specification](experimental-specification.md) records verified wider-backbone field controls, the negative matched-regression replication, the protected-data audit and explicit rerun boundaries. The tested direct-scalar phenotype adaptation has not cleared its advancement gate; no protein training resumes. The proposal body is not a claim that those later stages have been approved or completed.
+
 ## Title: Scalar Equilibrium Matching for Predicting Protein Evolvability
 
 ## Abstract

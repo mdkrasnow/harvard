@@ -1,0 +1,790 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=2.2cm,top=3cm,bottom=2.2cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\newtcolorbox{solution}{breakable,colback=gray!6,colframe=gray!45,
+ title=Worked calculations,fonttitle=\bfseries,boxrule=0.5pt}
+\lstset{language=Python,basicstyle=\ttfamily\scriptsize,breaklines=true,
+ columns=fullflexible,keepspaces=true,showstringspaces=false,
+ frame=single,numbers=left,numberstyle=\tiny,numbersep=6pt,
+ keywordstyle=\color{blue!60!black},commentstyle=\color{green!35!black}}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=black]{hyperref}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Problem Set 3}
+\fancyhead[R]{Physics286/AP286/MCB 198 Fall-2026}
+\fancyfoot[C]{\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6\baselineskip}
+\setstretch{1.65}
+\setlength{\emergencystretch}{3em}
+\setlist[enumerate,1]{label=\arabic*.}
+\setlist[enumerate,2]{label=(\alph*)}
+
+\begin{document}
+\section*{Notes on how LLMs were used for this problem set}
+An LLM was used to convert the provided Pset PDF to a LaTeX document and to help prepare the worked derivations, Python code, numerical experiments, and explanations below. Numerical results were computed from the included scripts and supplied data. The explanations describe calculation methods and checks; they are not a record of unaided student work.
+
+\begin{center}
+\LARGE Problem set 3: Due Nov 3, * problems optional for MCB198
+\end{center}
+
+\subsection*{Problem 1 Priors and velocity estimation}
+This question is about the details of the interaction of a prior and signal in the motion
+detection papers. A Gaussian or normal distribution whose parameters are the mean $\mu$ and
+variance $\sigma^2$, denoted $\mathcal{N}(\mu,\sigma^2)$, has probability density function
+\[
+\frac{1}{\sqrt{2\pi\sigma^2}}\exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right)
+\]
+\begin{itemize}
+\item (a) Given two normal distributions $\mathcal{N}(\mu_0,\sigma_0^2)$ and $\mathcal{N}(\mu_1,\sigma_1^2)$, what are the shape and
+parameters of their product? Plot a (non-trivial) example of both normals and their
+product on the same axes.
+\item (b) Suppose a Bayesian observers prior estimation of the velocity of a moving object is
+$\mathcal{N}(\mu_0,\sigma_0^2)$, and she sees an object whose true velocity is $v$, observed with uncertainty
+$\sigma_1$, so that she actually sees $\mathcal{N}(v,\sigma_1^2)$. How does our \emph{maximum a posteriori} estimate of
+the object's velocity change with the uncertainty? Suppose $\sigma_0=0.1$m/s, and plot the
+variation of estimated velocity with observation uncertainty for each of the velocities
+$v=0.02,0.2,2$m/s.
+\item (c) How would your answer to the previous part change if we had an exponential rather
+than a Gaussian prior?
+\end{itemize}
+
+
+\begin{solution}
+\textbf{(a) Completing the square.} I will first multiply the densities without assuming that the product is normalized. Writing $u$ for their common argument,
+\[
+p_0(u)p_1(u)=\frac{1}{2\pi\sigma_0\sigma_1}
+ \exp\!\left[-\frac12\left(\frac{(u-\mu_0)^2}{\sigma_0^2}
+                  +\frac{(u-\mu_1)^2}{\sigma_1^2}\right)\right].
+\]
+The terms that contain $u$ are
+\[
+(\sigma_0^{-2}+\sigma_1^{-2})u^2
+-2(\mu_0\sigma_0^{-2}+\mu_1\sigma_1^{-2})u.
+\]
+So I define
+\[
+s^2=(\sigma_0^{-2}+\sigma_1^{-2})^{-1}
+=\frac{\sigma_0^2\sigma_1^2}{\sigma_0^2+\sigma_1^2},\qquad
+m=s^2\left(\frac{\mu_0}{\sigma_0^2}+\frac{\mu_1}{\sigma_1^2}\right)
+=\frac{\sigma_1^2\mu_0+\sigma_0^2\mu_1}{\sigma_0^2+\sigma_1^2}.
+\]
+Expanding $(u-m)^2/s^2$ and comparing the constants gives
+\[
+\frac{(u-\mu_0)^2}{\sigma_0^2}+\frac{(u-\mu_1)^2}{\sigma_1^2}
+=\frac{(u-m)^2}{s^2}+\frac{(\mu_0-\mu_1)^2}{\sigma_0^2+\sigma_1^2}.
+\]
+Therefore the exact answer is
+\[
+p_0(u)p_1(u)=C\,\mathcal N(u;m,s^2),\quad
+C=\frac{\exp[-(\mu_0-\mu_1)^2/(2(\sigma_0^2+\sigma_1^2))]}
+{\sqrt{2\pi(\sigma_0^2+\sigma_1^2)}}.
+\]
+The product has a Gaussian shape, but its integral is $C$, not generally one. Dividing by $C$ gives the posterior density. As a quick check, $s^2$ is smaller than either original variance: combining independent information makes the distribution narrower.
+
+For the plotted example I use $(\mu_0,\sigma_0)=(0,1)$ and $(\mu_1,\sigma_1)=(2,0.5)$. Then $m=1.6$, $s^2=0.2$, and $C\simeq0.0720$. The narrower second density pulls the product toward 2. Figure~\ref{fig:p1} shows both the raw and normalized products so these are not confused.
+
+\textbf{(b) Applying the result to velocity.} With a likelihood centered on $v$, the posterior mode is its mean:
+\[
+\widehat v_{\rm MAP}=\frac{\sigma_1^2\mu_0+\sigma_0^2 v}{\sigma_0^2+\sigma_1^2}
+=\mu_0+\frac{\sigma_0^2}{\sigma_0^2+\sigma_1^2}(v-\mu_0).
+\]
+Here the $v$ on the right is the likelihood center specified in the question. With an actual noisy measurement $z\sim\mathcal N(v,\sigma_1^2)$, it would instead be $z$; the displayed expression is also the mean estimate over such measurements. Its derivative with respect to uncertainty is
+\[
+\frac{\partial\widehat v}{\partial\sigma_1}
+=\frac{2\sigma_1\sigma_0^2(\mu_0-v)}{(\sigma_0^2+\sigma_1^2)^2}.
+\]
+Thus increasing uncertainty moves the estimate toward the prior mean, rather than always toward zero. The question does not give $\mu_0$ for the plots, so I take the usual slow-motion prior $\mu_0=0$. With $\sigma_0=0.1\,\mathrm{m/s}$,
+\[
+\widehat v=\frac{v}{1+(\sigma_1/0.1)^2}.
+\]
+At $\sigma_1=0$, the three estimates are $0.02,0.2,2$; at $\sigma_1=0.1$ they are $0.01,0.1,1$; and at $\sigma_1=0.2$ they are $0.004,0.04,0.4$, all in m/s. For very uncertain observations all three approach zero. Those limiting cases are useful checks on the weights in the formula.
+
+\textbf{(c) Exponential prior.} A one-sided exponential is a distribution on \emph{speed}, not signed velocity. Taking $p(u)=\lambda e^{-\lambda u}$ for $u\geq0$, I minimize the negative log posterior
+\[
+J(u)=\frac{(u-v)^2}{2\sigma_1^2}+\lambda u,\qquad u\geq0.
+\]
+Inside the allowed region,
+\[
+J'(u)=\frac{u-v}{\sigma_1^2}+\lambda=0
+\quad\Longrightarrow\quad u=v-\lambda\sigma_1^2.
+\]
+Since $J''=1/\sigma_1^2>0$, this is the minimum unless it lies below zero. Including that boundary gives
+\[
+\boxed{\widehat v_{\rm MAP}=\max(0,v-\lambda\sigma_1^2).}
+\]
+So the change is subtractive shrinkage and a finite threshold, rather than Gaussian multiplicative shrinkage. If signed velocities are intended, use the two-sided exponential (Laplace) prior $p(u)=\lambda e^{-\lambda|u|}/2$. Differentiating separately on either side of zero yields
+\[
+\widehat v=\operatorname{sgn}(v)\max(|v|-\lambda\sigma_1^2,0).
+\]
+The parameter $\lambda$ has units of inverse speed and must be specified for a numerical comparison. Matching a one-sided exponential's standard deviation to $0.1\,\mathrm{m/s}$ gives $\lambda=10\,\mathrm{s/m}$, although that prior has mean $0.1\,\mathrm{m/s}$ and is not centered at zero. A zero-centered Laplace prior with the same variance instead has $\lambda=\sqrt2/0.1\,\mathrm{s/m}$.
+\end{solution}
+
+\subsection*{Problem 2 Compressed Sensing}
+Consider the problem discussed in class of determining how to find out if a coin is a
+counterfeit using a binary search algorithm. Assume that you start with 100 coins and you
+know that the number of counterfeits is 3, and you plan to make n measurements. Create
+a sampling operator or sensing matrix that corresponds to a matrix of dimension nN (here
+$n << N=100$), where each row corresponds to a choice of coins that are weighed together.
+If the coins are characterized by a weight that is different for a counterfeit, we have a real
+signal determined by the $100\times1$ vector $\vec{x}$ and the sampled signal is $\Phi.\vec{x}=b$.
+
+Coding notes: check out \url{http://cvxr.com/cvx/} for a tutorial on convex programming in
+Matlab. Please feel free to use the following code, which minimizes $||x||_1$ with the constraint
+$Ax=b$. The CVX package must first be installed by downloading the package, moving
+the unzipped cvx/ directory to your MATLAB folder, and adding the path. Then run cvx
+setup.m. Remove the line cvx quiet true if you'd like to see the guts of the optimization.
+This can also be modified to calculate the $L_2$ norm, though there are also plenty of built-in
+Matlab functions for this.
+
+\begin{flushleft}
+Code: cvx begin\\
+cvx quiet true\\
+variable x(N)\\
+minimize(norm(x,1))\\
+subject to\\
+A * x == B\\
+cvx end
+\end{flushleft}
+
+Feel free to use ChatGPT or other LLMs to write code for this or any of other problems on
+this pset.
+
+\begin{enumerate}[label=(\alph*)]
+\item You are given that coins 13, 37 and 71 are counterfeits. That is, the solution is k-sparse
+with k = 3, with mass deviations from the nominal mass given by values $x_{13}=0.3$,
+$x_{37}=+0.44$, $x_{71}=0.33$, and all other $x_i=0$. Solve the forward problem to determine
+$b$ if the sensing matrix is populated randomly with 0 or 1 based on a coin flip (using
+round(rand) in matlab, for example). Use n = 25.
+\item Now use the measurement vector that you obtained to solve the inverse problem. That
+is, find $x$ given $b$ with different random choices for $\Phi$, with n from 5 to 25. First use least
+squares (i.e. $L_2$) minimization to solve the problem, and then use $L_1$ minimization (i.e.
+minimize $||x||_1$ subject to $\Phi x=b$). How does the performance improve with increasing
+$n$? Plot the fraction of the time you succeed as a function of the number of weighings $n$.
+\item Assume that the number of counterfeit coins varies from 1 to 5, and each counterfeit
+coin has a mass deviation of $+0.3$. Repeat the procedure in (a) for some choice of $\Phi$
+and then follow (b) and plot the the fraction of time you succeed as a function of the
+size of the sensing operator. Now use the information associated with the characteristic
+number of weighings required to be accurate half the time to deduce a scaling relation
+connecting the number of weighings required to the relative fraction of counterfeit coins.
+Can you rationalize this relation?
+\end{enumerate}
+
+
+\begin{solution}
+\textbf{Setting up the measurement.} I interpret $x_i$ as a \emph{deviation} from the genuine mass $m_0$. A physical weighing reads $\sum_i\Phi_{ji}(m_0+x_i)$, so I subtract the known baseline $m_0\sum_i\Phi_{ji}$ to obtain $b_j$. Otherwise the genuine coins would not be zero and this would not be a sparse problem. Each entry of $\Phi$ is an independent Bernoulli$(1/2)$ variable; a 1 means that coin is included.
+
+\textbf{(a) Forward calculation.} In zero-based Python indexing, the nonzero entries are at indices $12,36,70$, not $13,37,71$. Every row is just
+\[
+b_j=0.30\Phi_{j,13}+0.44\Phi_{j,37}+0.33\Phi_{j,71}.
+\]
+For example, including coins 13 and 71 but not 37 gives $b_j=0.63$. With seed 28603, the actual $25\times100$ matrix is saved in \texttt{p2\_forward\_matrix.csv}, and the resulting measurement vector is
+\[
+\begin{split}
+b^T={}&(0.77,0.30,0.33,0.63,0.44,0.00,0.77,0.77,0.63,0.33,0.33,0.74,\\
+&\quad 0.77,1.07,0.63,0.74,1.07,0.00,0.44,1.07,0.30,0.44,0.44,0.33,0.63).
+\end{split}
+\]
+
+The CSV of $b$ is also saved, so this is a specific reproducible forward calculation rather than just a prescription for one.
+
+\textbf{(b) What exactly should L2 mean?} If $n<100$, minimizing $\|\Phi x-b\|_2^2$ alone has many exact solutions. I use its standard minimum-Euclidean-norm solution, as returned by \texttt{numpy.linalg.lstsq}:
+\[
+\widehat x_2=\Phi^+b.
+\]
+For full row rank this is $\Phi^T(\Phi\Phi^T)^{-1}b$. It generally spreads the weight among many coins, because that reduces $\sum_i x_i^2$. It does not incorporate the information that only three entries should be nonzero.
+
+For L1 I solve basis pursuit,
+\[
+\widehat x_1=\arg\min_x\sum_i|x_i|\quad\text{subject to }\Phi x=b.
+\]
+To implement this without MATLAB/CVX, I write $x=u-v$, with $u,v\geq0$, and solve the linear program
+\[
+\min_{u,v\geq0}\mathbf1^T(u+v),\qquad [\Phi\;-\Phi]
+\begin{pmatrix}u\\v\end{pmatrix}=b.
+\]
+This permits signed deviations; I have not silently imposed knowledge that every counterfeit is heavier. L1 favors solutions on coordinate axes, which is why it can return a sparse vector.
+
+For each $n=5,6,\ldots,25$, I generate 200 independent matrices and recompute $b=\Phi x_{\rm true}$ for \emph{each} matrix. Reusing the old $b$ with a new matrix would describe a different physical experiment. I count recovery only when
+\[
+\max_i|\widehat x_i-x_{{\rm true},i}|<10^{-6}.
+\]
+A small measurement residual alone is not enough: both methods can explain the measurements while identifying the wrong coins. The code checks the L1 measurement residual independently.
+
+For the fixed three-coin signal, the observed fractions were
+\[
+\begin{array}{c|ccc}
+n&5&15&25\\\hline
+\text{L1 recovery}&0.000&0.910&1.000\\
+\text{L2 recovery}&0.000&0.000&0.000
+\end{array}
+\]
+For the specific 25-row forward matrix in part (a), the recovered L1 vector has
+$\widehat x_{13}=0.30$, $\widehat x_{37}=0.44$, $\widehat x_{71}=0.33$,
+and all other entries zero to the $10^{-6}$ tolerance.
+The L1 fraction rises sharply as the extra weighings resolve otherwise ambiguous sparse explanations. The minimum-norm L2 result is dense and fails this exact-recovery test throughout this underdetermined range. Figure~\ref{fig:p2} includes binomial standard errors $\sqrt{\widehat p(1-\widehat p)/200}$ for the fixed three-coin experiment. The largest possible one-standard-error sampling uncertainty is about $0.035$.
+
+\textbf{(c) Varying the sparsity.} For each $k=1,\ldots,5$, I choose a random support of size $k$, give every nonzero entry the value $0.3$, and repeat the same experiments. The matrices are still independent across trials; the different $k$ values within a trial share a matrix to save computation. Each plotted fraction still contains 200 independently drawn matrices. The curves are in Figure~\ref{fig:p2}; the L2 success fractions are recorded in the CSV and are zero for these trials.
+
+I estimate $n_{50}$ by linear interpolation at the first crossing of recovery fraction $0.5$. This is only an empirical transition estimate, not a sharp theorem. 
+
+The 50\% crossings for the equal-deviation experiments are
+\[
+\begin{array}{c|ccccc}k&1&2&3&4&5\\\hline
+n_{50}&5.96&8.75&10.69&13.89&15.84\end{array}.
+\]
+A through-origin least-squares fit of these thresholds to $Ck\ln(100/k)$ gives
+$C=1.071$.
+
+
+Figure~\ref{fig:p2scale} compares it with
+\[
+\boxed{n\sim Ck\ln(N/k),\qquad \frac nN\sim C\rho\ln(1/\rho),\quad\rho=k/N.}
+\]
+There are $\binom Nk$ possible supports, and Stirling's approximation gives
+\[
+\ln\binom Nk\simeq k\ln(N/k)+k\qquad(k\ll N).
+\]
+So the information needed to distinguish supports grows approximately like $k\ln(N/k)$, rather than like $N$. Random measurements mix the coins and help distinguish these supports, and L1 supplies the sparsity preference. This counting argument explains the logarithm; it does not prove a particular constant, and noiseless real-valued weighings are not literally one-bit measurements. Five values of $k$ at one $N$ provide a plausibility check, not an asymptotic scaling test.
+\end{solution}
+
+\subsection*{Problem 3 Occam's razor}
+Adapted from $Biophysics:Searching\ for\ Principles$ by William Bialek.
+
+Consider data $\mathcal{D}=\{(x_i,y_i)\}$ where we know that
+\[
+y_i=f(x_i;\mathbf{a})+\epsilon_i
+\]
+where $f(x_i;\mathbf{a})$ is a function with parameters $\mathbf{a}$, and $\epsilon_i\sim\mathcal{N}(0,\sigma^2)$ is an additive noise term.
+
+We assume that $f$ is a polynomial with coefficients $\mathbf{a}$. Consider the class of all polynomials
+of degree $K$. Each of these polynomials can be viewed as a generative model of our data,
+and we seek to choose a model that both explains our current data and is able to generalize
+to new data. This problem explores the use of the Bayesian Information Criterion (BIC) for
+model selection. Define the $\chi^2$ (\emph{chi-squared}) error term for each model of the class as:
+\[
+\chi^2=\frac{1}{\sigma^2}\sum_{i=1}^N\left(y_i-\sum_{j=0}^K a_jx_i^j\right)^2
+\]
+Using this notation, a formulation of the BIC can be written as:
+\[
+-\ln P(x_i,y_i|\text{model class})\approx\frac{N}{2}\ln(2\pi\sigma^2)
+-\sum_{i=1}^N\ln p(x_i)+\frac{1}{2}\chi^2_{\min}+\frac{K+1}{2}\ln N
+\]
+where $\chi^2_{\min}(K)$ denote the minimum value of the $\chi^2$ over the set of polynomial models with
+$K$ parameters. Finally, assume that $x_i\sim Unif(-5,5)$ and that each $a_j\sim Unif(-1,1)$. Let
+$K_{true}=10$.
+\begin{enumerate}[label=(\alph*)]
+\item Write code that generates $N$ data points in the following way:
+\begin{enumerate}[label=\arabic*.]
+\item Generate a polynomial $f(x)=\sum_{j=0}^{K_{true}}a_jx^j$
+\item Sample $N$ points $x_i$
+\item Compute $y_i=f(x_i)+\epsilon_i$ where $\epsilon$ is sampled from $\mathcal{N}(0,\sigma^2)$ with $\sigma=$ $\frac{\max_i f(x_i)-\min_i f(x_i)}{10}$.
+\end{enumerate}
+\item For a set of $y_i$ generated above and a given $K$, write a function that minimizes $\chi^2$ for
+a polynomial of degree $K$ by solving for $\mathbf{a}$ using numpy \texttt{polyfit}. Check for $N=20$
+that $\chi^2_{\min}(K)$ is a decreasing function of $K$.
+\item For $N=20$ samples, run 500 trials. This involves generating a new polynomial for
+each trial, then from that polynomial, 20 sample data points $\{(x_i,y_i)\}$. For each trial,
+we can calculate the optimal $K$ by minimizing BIC. Compute the mean and variance
+of the optimal $K$ over 500 trials.
+\item For $N$ ranging from 3 to $3\cdot10^4$ on a log scale (you can use the function $3 *$ $np.logspace(0,4,40)$ as your values of $N$), compute the mean and variance of the optimal $K$ over 500 trials for each $N$. Plot your results, where the x-axis is the number of
+samples ($N$) on a log-scale, and the y-axis is the mean value of the optimal $K$ with error
+bars indicating the variance over 500 trials (recreating the plot shown below: Fig. 1).
+Verify that minimizing the BIC controls the complexity of the fit, selecting a nontrivial
+optimal $K$. You should observe that the optimal $K$ is smaller than $K_{true}$ for small data
+sets, and approaches $K_{true}$ as you analyze larger data sets.
+\end{enumerate}
+
+
+\begin{solution}
+\textbf{(a) Generating one dataset.} I draw eleven independent coefficients $a_0,\ldots,a_{10}$ uniformly on $[-1,1]$. I then draw $N$ independent $x_i$ uniformly on $[-5,5]$, evaluate the polynomial, and set
+\[
+f_i=\sum_{j=0}^{10}a_jx_i^j,\qquad
+\sigma=\frac{\max_i f_i-\min_i f_i}{10},\qquad
+y_i=f_i+\sigma z_i,\quad z_i\sim\mathcal N(0,1).
+\]
+I calculate $\sigma$ from the noiseless values, as requested. Using the range of the noisy $y_i$ would introduce a different noise model. Both the coefficients and sample locations are redrawn for every trial. The noise scale is recomputed each time.
+
+\textbf{(b) Fitting a fixed degree.} Let $V_{ij}=x_i^j$ for $j=0,\ldots,K$. Then
+\[
+\chi^2(\mathbf a)=\frac{\|\mathbf y-V\mathbf a\|_2^2}{\sigma^2},\qquad
+\frac{\partial\chi^2}{\partial\mathbf a}
+=-\frac{2}{\sigma^2}V^T(\mathbf y-V\mathbf a).
+\]
+The stationary equations are $V^TV\widehat{\mathbf a}=V^T\mathbf y$, but explicitly inverting $V^TV$ would amplify conditioning problems. The code uses \texttt{numpy.polyfit} instead. I fit in $z=x/5$ to keep the input in $[-1,1]$; this changes coefficient units but not the set of polynomials that can be fitted. \texttt{polyfit} returns coefficients in descending order, so \texttt{polyval} evaluates them in that same order.
+
+After fitting, I evaluate
+\[
+\chi^2_{\min}(K)=\sum_i\frac{[y_i-\widehat f_K(x_i)]^2}{\sigma^2}.
+\]
+The degree-$K$ model is contained in degree $K+1$: setting its new coefficient to zero recovers the old fit. Therefore
+\[
+\chi^2_{\min}(K+1)\leq\chi^2_{\min}(K).
+\]
+This is nonincreasing rather than necessarily strictly decreasing. The $N=20$ numerical example (degrees 0 through 12) checks this with an assertion and is plotted in Figure~\ref{fig:p3single}. Lower training error alone would therefore always favor adding parameters.
+
+\textbf{(c) Adding the complexity penalty.} Because $p(x_i)=1/10$, the location term is $-\sum_i\ln p(x_i)=N\ln10$. For a fixed dataset, $N$, $\sigma$, and the $x_i$ are the same for every fitted degree. I can discard their common contributions and minimize
+\[
+B(K)=\frac12\chi^2_{\min}(K)+\frac{K+1}{2}\ln N.
+\]
+The number of coefficients is $K+1$, not $K$. In particular,
+\[
+B(K+1)-B(K)=\frac12[\chi^2_{\min}(K+1)-\chi^2_{\min}(K)]+\frac12\ln N.
+\]
+Adding a degree wins only if its reduction in $\chi^2$ exceeds $\ln N$. This gives a concrete way to see the tradeoff.
+
+I search the finite range $0\leq K\leq\min(20,N-1)$. This includes degrees above the generating degree and avoids underdetermined polynomial fits. At $N=20$ the upper candidate interpolates, so small-$N$ BIC should be viewed as the requested approximation, not an exact evidence integral. The generating coefficient bounds are not enforced in the fits, consistent with using ordinary \texttt{polyfit} and the BIC supplied in the question.
+
+For the 500 independent $N=20$ trials (seed 19803), I obtain
+\[\boxed{\overline K=5.0400,\qquad\operatorname{Var}(K)=1.4344.}\]
+At $N=30000$, the corresponding mean is $8.0300$ and variance is $0.0891$.
+
+For the 500-trial variance I use
+\[
+\overline K=\frac1{500}\sum_{r=1}^{500}K_r,\qquad
+\operatorname{Var}(K)=\frac1{500}\sum_{r=1}^{500}(K_r-\overline K)^2.
+\]
+This reports the empirical distribution's variance (\texttt{ddof=0}); an unbiased sample variance would multiply it by $500/499$.
+
+\textbf{(d) Repeating over sample sizes.} I round the requested logarithmic grid to integer $N$, remove duplicate integers, and include an additional $N=20$ point. Each distinct size has 500 fresh trials. To avoid fitting every nested degree separately in this larger run, I form a Chebyshev design matrix $V=QR$. Its first $K+1$ columns span exactly the same polynomial space as monomials through degree $K$, so
+\[
+\widehat{\mathbf y}_K=Q_{0:K}Q_{0:K}^T\mathbf y,\qquad
+\chi^2_{\min}(K)=\frac{\mathbf y^T\mathbf y-
+ \sum_{j=0}^{K}(\mathbf q_j^T\mathbf y)^2}{\sigma^2}.
+\]
+I compare this result against the explicit \texttt{polyfit} residuals in part (b) with an assertion. Small negative residuals from roundoff are clipped to zero. This is a faster evaluation of the same unconstrained least-squares objective, not a change in the fitted model.
+
+Figure~\ref{fig:p3bic} uses variance as the left-panel error-bar length, literally following the question. Since variance has squared units, the right panel also shows the more customary standard deviation. Neither is an uncertainty interval on the \emph{mean}; that would use $\sqrt{\operatorname{Var}(K)/500}$.
+
+The curves favor a nontrivial degree and rise as more data become available. However, the actual simulation does \emph{not} recover mean degree 10 by $N=30000$. This is a consequence worth reporting rather than adjusting the experiment until it matches the requested picture. On $[-5,5]$, a coefficient of order one multiplying $x^{10}$ can create a huge range, and the prescribed noise is one tenth of that range. Much of the highest-order signal can be approximated by lower powers on a finite interval. In a Chebyshev expansion of $z^{10}$, the coefficient of the genuinely new degree-10 component is only $1/512$; lower degrees explain the remaining components. This small residual component must compete with the noise and the BIC penalty. A nonzero $a_{10}$ alone does not guarantee finite-sample detectability. BIC's eventual consistency is an asymptotic statement; the supplied grid need not reach that regime, and the stipulated sample-dependent noise scale also varies with $N$.
+\end{solution}
+
+\section*{Problem 4: Regression}
+Load the ''polynomial.csv''on the computer. It contains x and y coordinates of a random
+polynomial of unknown (but not greater than 12th) degree. Conduct polynomial regression
+on the dataset, using L1 and L2 regularization to control the degree of the polynomial and
+determine the degree, as well as the coefficients of the polynomial. Write a well-commented
+code and justify your steps. For example, comment on the polynomial coefficients, training/\allowbreak validation errors, a plot of the data with the fitted curve,
+
+
+\begin{solution}
+\textbf{First, inspect what is actually given.} The supplied file has 1000 finite $(x,y)$ pairs, with $x$ spanning $[-2,2.5]$. I assume squared-error regression is appropriate for the additive scatter; the true coefficients and noise distribution are not supplied. My goal is a defensible degree and fitted coefficients, not a claim to know exact hidden parameters from noisy data.
+
+\textbf{Step 1: keep a test set aside.} I use a fixed random split: 800 training points and 200 test points (seed 28604). All choices of degree and regularization strength use only five-fold cross-validation within the training set. The test errors are evaluated after these choices. A random split is appropriate for interpolation on this sampled interval; it does not test extrapolation beyond it.
+
+\textbf{Step 2: build stable polynomial features.} Powers up to $x^{12}$ are strongly correlated. I map the training input range to $z\in[-1,1]$ and use Legendre polynomials $P_1(z),\ldots,P_d(z)$ with a separate intercept, for $d=1,\ldots,12$. They span the same degree-$d$ polynomial space as monomials. Each feature is centered and scaled using the current training fold only, through a \texttt{StandardScaler} pipeline. The input-domain mapping uses training input locations only and no response values. It is simply a fixed choice of basis, not a fitted target transformation.
+
+Writing $Z$ for these standardized columns and $\beta_0$ for the unpenalized intercept, the objectives used by the library are
+\begin{align*}
+\text{L1 (Lasso):}\quad&\frac{1}{2n_{\rm train}}
+\|\mathbf y-\beta_0\mathbf1-Z\boldsymbol\beta\|_2^2
++\alpha\|\boldsymbol\beta\|_1,\\
+\text{L2 (Ridge):}\quad&\|\mathbf y-\beta_0\mathbf1-Z\boldsymbol\beta\|_2^2
++\alpha\|\boldsymbol\beta\|_2^2.
+\end{align*}
+The numerical $\alpha$ values are not directly comparable because the normalizations differ. Lasso can set feature coefficients exactly to zero; ridge generally shrinks without removing them. Also, regularization depends on the basis: sparsity in Legendre coefficients is not the same as sparsity in monomial coefficients. I therefore determine the degree by cross-validation over \emph{nested polynomial spaces}, rather than counting arbitrary small ridge coefficients.
+
+\textbf{Step 3: choose degree and penalty.} For each method and each degree, I search 29 logarithmically spaced values of $\alpha$ from $10^{-4}$ to $10^3$. I record the best mean validation MSE and its fold standard error. The absolute minimum occurs at degree 7 for both methods. I then use the one-standard-error rule: among degrees whose best MSE lies within one standard error of the overall minimum, choose the smallest. Both methods select degree 5. This gives a simpler fit whose validation accuracy is comparable to the minimum, rather than asserting that the tiny degree-7 improvement establishes two more true powers.
+
+\begin{center}
+\begin{tabular}{c|rrrrr}
+Method & Degree & $\alpha$ & Training MSE & CV MSE & Test MSE\\\hline
+L1 & 5 & 0.0001 & 931.651 & 944.620 & 786.272\\
+L2 & 5 & 1 & 931.653 & 944.616 & 786.237\\
+\end{tabular}\end{center}
+
+The L1 optimum at degree 5 lies at the small-penalty boundary of the grid. It is effectively an almost unregularized degree-5 fit; I do not interpret that boundary value as a precisely measured positive penalty. At this sample size the explicit degree restriction is doing most of the complexity control. The OLS comparison below provides a check of this limit.
+
+\textbf{Step 4: return to the original units.} If a standardized feature is $(P_j(z)-\overline P_j)/s_j$, I undo that scaling by replacing its coefficient with $\beta_j/s_j$ and shifting the intercept by $-\sum_j\beta_j\overline P_j/s_j$. I then convert the Legendre series, including its input-domain transformation, to ordinary powers of $x$. The code asserts that predictions from the converted coefficients equal predictions from the fitted pipeline on every data point.
+
+The two fitted polynomials, rounded here but saved at full precision in the JSON, are
+\begin{align*}
+\widehat f_{L1}(x)&=-1.7897+6.9527x+5.9712x^2-9.2989x^3
+                  -3.0190x^4+3.9439x^5,\\
+\widehat f_{L2}(x)&=-1.7788+6.9443x+5.9663x^2-9.2883x^3
+                  -3.0162x^4+3.9393x^5.
+\end{align*}
+An ordinary least-squares refit at the already selected degree gives coefficients
+\[
+(-1.78976,\;6.95291,\;5.97119,\;-9.29913,\;-3.01904,\;3.94395)
+\]
+and test MSE $786.2723$, consistent with the almost unpenalized Lasso result. I do not round these estimates to guessed integers. Lower-power coefficients can be uncertain because their effects overlap and the data are noisy.
+
+\textbf{Step 5: check the fit.} Figure~\ref{fig:p4} overlays both curves on training and test points and shows validation error versus degree. The nearly identical curves, training MSE around 932, and test MSE around 786 give no obvious sign of a large generalization gap. A test error below training error is possible because the two subsets contain different noise realizations. The corresponding test RMSE is about $28.0$ in $y$ units.
+
+My estimate is therefore a degree-5 polynomial with the coefficients above. That is a model-selection conclusion for this dataset and these validation choices. It is not proof that every higher true coefficient is exactly zero, and the test set cannot establish behavior outside the observed range.
+\end{solution}
+
+\section*{Problem 5: Boosting}
+\begin{enumerate}
+\item Initialize the observation weights $w_n=1/N$, $n=1,2,\ldots,N$
+\item For $m=1$ to $M$:
+\begin{enumerate}
+\item Fit a classifier $y_m(\mathbf{x})$ to the training data using weights $w_n$.
+\item Compute
+\[
+\epsilon_m=\frac{\sum_{n=1}^N w_n I(t_n\ne y_m)}{\sum_{n=1}^N w_n}.
+\]
+\item Compute $\alpha_m=\log((1-\epsilon_m)/\epsilon_m)$.
+\item Set $w_n\leftarrow w_n\cdot\exp[\alpha_m\cdot I(t_n\ne y_m(\mathbf{x}_n))]$, $n=1,2,\ldots,N$.
+\end{enumerate}
+\item Output $y(\mathbf{x})=\left[\sum_{m=1}^M\alpha_m y_m(\mathbf{x})\right]$.
+\end{enumerate}
+
+Consider the exponential error function defined by
+\begin{equation}
+E=\sum_{n=1}^N\exp[-t_n f_m(\mathbf{x}_n)] \tag{III.1}\label{eq:III1}
+\end{equation}
+where $f_m(\mathbf{x})$ is a classifier defined in terms of a linear combination of base classifiers $y_l(\mathbf{x})$ of
+the form
+\begin{equation}
+f_m(\mathbf{x})=\frac{1}{2}\sum_{l=1}^m\alpha_l y_l(\mathbf{x}) \tag{III.2}\label{eq:III2}
+\end{equation}
+where $t_n\in\pm1$ are the training target values. We want to minimize $E$ with respect to
+both the weighting coefficients $a_l$ and the parameters of the base classifiers $y_l(\mathbf{x})$. However,
+instead of doing a global error function minimization, we shall suppose that the base classifiers
+$y_1(\mathbf{x}),\ldots,y_{m-1}(\mathbf{x})$ are fixed, as are their coefficients $\alpha_1,\ldots,\alpha_{m-1}$, and so we are minimizing
+only with respect to $\alpha_m$ and $y_m(\mathbf{x})$. Separating off the contribution from the base classifier
+$y_m$, we can write the error as
+\begin{equation}
+\begin{aligned}
+E&=\sum_{n=1}^N\exp[-t_n f_{m-1}(\mathbf{x}_n)-\frac{1}{2}t_n\alpha_m y_m(\mathbf{x}_n)]\\
+&=\sum_{n=1}^N w_n^{(m)}\exp[-\frac{1}{2}t_n\alpha_m y_m(\mathbf{x}_n)]
+\end{aligned}\tag{III.3}
+\end{equation}
+where $w_n^{(m)}=\exp[-t_n f_{m-1}(\mathbf{x}_n)]$ can be viewed as constants because we are optimizing only
+$\alpha_m$ and $y_m(\mathbf{x})$. If we denote $T_m$ as the set of correctly classified data points under $y_m(\mathbf{x})$ and
+$\mathcal{M}_m$, the set of misclassified points, we can rewrite the error function in the form of
+\begin{equation}
+\begin{aligned}
+E&=e^{-\alpha_m/2}\sum_{n\in T_m}w_n^{(m)}+e^{\alpha_m/2}\sum_{n\in\mathcal{M}_m}w_n^{(m)}\\
+&=(e^{\alpha_m/2}-e^{-\alpha_m/2})\sum_{n=1}^N w_n^{(m)}I(y_m(\mathbf{x}_n)\ne t_n)+e^{-\alpha_m/2}\sum_{n=1}^N w_n^{(m)}
+\end{aligned}\tag{III.4}\label{eq:III4}
+\end{equation}
+Where $I(y_m(\mathbf{x}_n)\ne t_n)$ is the indicator function
+\begin{enumerate}
+\item By differentiating the error function in \ref{eq:III4} with respect to $\alpha_m$, show that the parameters $\alpha_m$ in the AdaBoost algorithm are updated using $\alpha_m=\log((1-\epsilon_m)/\epsilon_m)$ where
+$\epsilon_m$ is defined in the AdaBoost Algorithm above.
+\item By making a variational minimization of the expected exponential error function
+\begin{equation}
+\mathbb{E}_{\mathbf{x},t}\exp[-ty(\mathbf{x})]=\sum_t\int\exp[-ty(\mathbf{x})]p(t|\mathbf{x})p(\mathbf{x})\mathbf{x}\tag{III.5}
+\end{equation}
+with respect to all possible functions $y(\mathbf{x})$, show that the minimizing function is given
+by
+% The missing parenthesis in the numerator is present in the supplied PDF.
+\begin{equation}
+y(\mathbf{x})=\frac{1}{2}\ln(\frac{p(t=1|\mathbf{x}}{p(t=-1|\mathbf{x})})\tag{III.6}
+\end{equation}
+\item *Show that the exponential error function (\ref{eq:III1}), which is minimized by the AdaBoost
+algorithm, does not correspond to the log likelihood of any well-behaved probabilistic
+model. This can be done by showing that the corresponding conditional distribution
+$p(t|\mathbf{x})$ cannot be correctly normalized.
+\item * Show that the sequential minimization of the sum-of-squares error function for an
+additive model of the form (\ref{eq:III2}) in the style of boosting simply involves fitting each
+new base classifier to the residual errors $t_n-f_{m-1}(\mathbf{x}_n)$ from the previous model.
+\end{enumerate}
+
+
+\begin{solution}
+\textbf{1. Differentiate with respect to the new weight.} It helps to collect the fixed weights of the correct and incorrect examples:
+\[
+W_T=\sum_{n\in T_m}w_n^{(m)},\qquad
+W_M=\sum_{n\in\mathcal M_m}w_n^{(m)},\qquad W=W_T+W_M.
+\]
+Then equation~\eqref{eq:III4} is simply
+\[
+E(\alpha_m)=W_Te^{-\alpha_m/2}+W_Me^{\alpha_m/2}.
+\]
+Differentiating,
+\[
+\frac{dE}{d\alpha_m}=-\frac12W_Te^{-\alpha_m/2}
+ +\frac12W_Me^{\alpha_m/2}=0.
+\]
+Moving one term to the other side and multiplying by $e^{\alpha_m/2}$ gives
+\[
+W_Me^{\alpha_m}=W_T,\qquad
+\boxed{\alpha_m=\ln\frac{W_T}{W_M}
+=\ln\frac{1-\epsilon_m}{\epsilon_m}},\quad \epsilon_m=\frac{W_M}{W}.
+\]
+Also
+\[
+\frac{d^2E}{d\alpha_m^2}=\frac14W_Te^{-\alpha_m/2}
++\frac14W_Me^{\alpha_m/2}>0,
+\]
+so this is a minimum when both weights are positive. Substitution gives
+\[
+E_{\min}=2\sqrt{W_TW_M}=2W\sqrt{\epsilon_m(1-\epsilon_m)}.
+\]
+For $0<\epsilon_m<1/2$, improving the weighted classifier error lowers this minimum. At $\epsilon_m=1/2$, $\alpha_m=0$: the learner contributes nothing. If $\epsilon_m>1/2$, reversing a binary learner's signs makes its error less than $1/2$; equivalently, its optimal coefficient is negative. At zero error the optimal coefficient tends to $+\infty$ rather than having a finite value, so implementations stop or clip the error to avoid division by zero.
+
+To check the factor of two against the algorithm, the exponential-loss weights evolve as
+\begin{align*}
+w_n^{(m+1)}&=w_n^{(m)}e^{-\alpha_m t_n y_m(\mathbf x_n)/2}\\
+&=w_n^{(m)}e^{-\alpha_m/2}
+    e^{\alpha_m I(t_n\ne y_m(\mathbf x_n))},
+\end{align*}
+because $t_ny_m=1-2I(t_n\ne y_m)$. The first exponential is common to every example and cancels in normalized weights. Removing it gives exactly the update in the prompt. Initial weights $1/N$ differ from the exponential-loss weights at $f_0=0$ only by such a common factor. The final binary prediction is the \emph{sign} of $\sum_m\alpha_m y_m$, with an explicit convention needed for ties; the displayed sum itself is a score.
+
+\textbf{2. Vary the whole prediction function.} I read the last factor in equation (III.5) as the integration measure $d\mathbf x$. Write
+\[
+p_+(\mathbf x)=p(t=1\mid\mathbf x),\qquad
+p_-(\mathbf x)=p(t=-1\mid\mathbf x).
+\]
+At each $\mathbf x$, the expected loss is
+\[
+L_{\mathbf x}(y)=p_+e^{-y}+p_-e^y.
+\]
+For an arbitrary small perturbation $y\mapsto y+\eta h$,
+\[
+\left.\frac{d\mathcal E[y+\eta h]}{d\eta}\right|_{\eta=0}
+=\int p(\mathbf x)h(\mathbf x)[-p_+e^{-y(\mathbf x)}
++p_-e^{y(\mathbf x)}]d\mathbf x.
+\]
+Since $h$ is arbitrary, the bracket must vanish wherever $p(\mathbf x)>0$. Therefore
+\[
+e^{2y(\mathbf x)}=\frac{p_+(\mathbf x)}{p_-(\mathbf x)},\qquad
+\boxed{y_*(\mathbf x)=\frac12\ln
+\left(\frac{p(t=1\mid\mathbf x)}{p(t=-1\mid\mathbf x)}\right).}
+\]
+This also supplies the missing parenthesis in the printed numerator. The second derivative $p_+e^{-y}+p_-e^y$ is positive when both class probabilities are positive, establishing the minimum. If one probability is zero, the infimum is approached only at $y=+\infty$ or $-\infty$. The result has the right sign: the score is positive exactly when class $+1$ is more likely. Equivalently, $p_+=1/(1+e^{-2y_*})$.
+
+\textbf{3. Why exponential loss is not itself a negative log likelihood.} To make one example's exponential loss $e^{-tf}$ equal to $-\ln p(t\mid f)$, the direct candidate would be
+\[
+q(t\mid f)=\exp[-\exp(-tf)].
+\]
+Summing its two possible class values gives
+\[
+Z(f)=e^{-e^{-f}}+e^{-e^f}.
+\]
+At $f=0$, $Z=2/e\simeq0.736$, while as $f\to+\infty$, $Z\to1$. Thus the raw candidate is not normalized, and no constant independent of $f$ can repair it for all $f$.
+
+There is a subtle wording issue here: it \emph{can} be normalized by defining $p(t\mid f)=q(t\mid f)/Z(f)$. However, that gives
+\[
+-\ln p(t\mid f)=e^{-tf}+\ln Z(f),
+\]
+which contains an extra model-dependent term. Summing over observations therefore does not give the AdaBoost exponential objective alone. The claim is about exponential loss \emph{as a log-likelihood objective}; it is not a claim that no probability distribution can ever be associated with the score. For comparison, the logistic model obtained in part 2 has negative log likelihood $\ln(1+e^{-2tf})$, a different loss.
+
+\textbf{4. Squared-error boosting fits the residuals.} Keep the earlier model fixed and write the new contribution as $g_m(\mathbf x)=\alpha_m y_m(\mathbf x)/2$. Defining
+\[
+r_n=t_n-f_{m-1}(\mathbf x_n),
+\]
+the new objective is
+\begin{align*}
+S_m&=\sum_n[t_n-f_{m-1}(\mathbf x_n)-g_m(\mathbf x_n)]^2\\
+&=\sum_n[r_n-g_m(\mathbf x_n)]^2.
+\end{align*}
+This is ordinary least-squares regression with target $r_n$: each new learner explains what the previous learners missed. If the learner shape $h_n=y_m(\mathbf x_n)$ is fixed and $c=\alpha_m/2$ is optimized,
+\[
+\frac{dS_m}{dc}=-2\sum_nh_n(r_n-ch_n)=0,
+\qquad c=\frac{\sum_nh_nr_n}{\sum_nh_n^2},
+\]
+provided the denominator is nonzero. Equivalently $\alpha_m=2\sum_nh_nr_n/\sum_nh_n^2$. If the learner is identically zero there is no useful update. Residuals are real-valued, so the natural base learners here are regressors; if $y_m$ is restricted to $\pm1$, it is only the best residual fit within that restricted class, not an arbitrary exact fit.
+\end{solution}
+
+\section*{*Problem 6: Kernels}
+Let's start by figuring out how to construct a valid kernel function. What is a valid kernel
+function? For us to be able to interpret the kernel as an inner product between some feature
+vectors, the matrix $K=(K_{ij})$ defined by $K_{ij}=K(\mathbf{x}_i,\mathbf{x}_j)$, has to be positive semi-definite
+for any finite set of examples $\mathbf{x}_1,\ldots,\mathbf{x}_n$. For example, this is the case for the simple linear
+kernel $K(\mathbf{x}_i,\mathbf{x}_j)=\mathbf{x}_i^T\mathbf{x}_j$ since $K=\mathbf{X}^T\mathbf{X}$ where $\mathbf{X}=[\mathbf{x}_1\ldots\mathbf{x}_n]^T$.
+\begin{enumerate}
+\item Show the sum of any two kernels $K=K_1(\mathbf{x}_i,\mathbf{x}_j)+K_2(\mathbf{x}_i,\mathbf{x}_j)$ is a valid kernel.
+\item Show $f(\mathbf{x}_i)K(\mathbf{x}_i,\mathbf{x}_j)f(\mathbf{x}_j)$ is a valid kernel for any $f:\mathbb{R}^n\to\mathbb{R}$
+\item Show elementwise product of two kernels $K_1,K_2$ is a kernel: $K(\mathbf{x}_i,\mathbf{x}_j)=$ $K_1(\mathbf{x}_i,\mathbf{x}_j)K_2(\mathbf{x}_i,\mathbf{x}_j)$
+\end{enumerate}
+
+
+\begin{solution}
+\textbf{First fix the matrix convention.} If examples are \emph{rows} of $X$ as in the definition in the question, then the linear Gram matrix is $XX^T$, not $X^TX$. If examples are columns it is $X^TX$. In either convention the relevant quadratic form is a squared norm.
+
+For the proofs, take any finite set of $m$ examples and any real vector $c\in\mathbb R^m$. A real kernel has a symmetric Gram matrix $G$, and positive semidefiniteness means
+\[
+c^TGc=\sum_{i,j=1}^m c_ic_jK(\mathbf x_i,\mathbf x_j)\geq0.
+\]
+I need this for \emph{every} $c$ and every finite set, not merely positive entries in the matrix.
+
+\textbf{1. Sum.} Let the two Gram matrices be $G_1,G_2\succeq0$. Their sum is symmetric, and
+\[
+c^T(G_1+G_2)c=c^TG_1c+c^TG_2c\geq0.
+\]
+So $K_1+K_2$ is valid. In feature language, concatenate the features:
+$\phi(\mathbf x)=(\phi_1(\mathbf x),\phi_2(\mathbf x))$. Its inner product is the sum of the two original inner products.
+
+\textbf{2. Multiplication by $f$ at both arguments.} Let
+\[
+D=\operatorname{diag}(f(\mathbf x_1),\ldots,f(\mathbf x_m)).
+\]
+The new Gram matrix is $\widetilde G=DGD$. It is symmetric and
+\[
+c^T\widetilde Gc=(Dc)^TG(Dc)\geq0.
+\]
+This works even if $f$ is negative or zero; $D$ need not be invertible. The corresponding feature map is $\widetilde\phi(\mathbf x)=f(\mathbf x)\phi(\mathbf x)$.
+
+\textbf{3. Elementwise product.} I must distinguish the elementwise product from ordinary matrix multiplication. For this finite set, factor the positive semidefinite matrices as $G_1=AA^T$ and $G_2=BB^T$; such factors exist by spectral decomposition, including for singular matrices. If $a_i,b_i$ are the rows, then
+\[
+(G_1\circ G_2)_{ij}=(a_i\cdot a_j)(b_i\cdot b_j)
+=(a_i\otimes b_i)\cdot(a_j\otimes b_j).
+\]
+Thus the elementwise product is a Gram matrix of tensor-product features. More explicitly,
+\begin{align*}
+c^T(G_1\circ G_2)c
+&=\sum_{i,j}c_ic_j\sum_r A_{ir}A_{jr}\sum_sB_{is}B_{js}\\
+&=\sum_{r,s}\left(\sum_i c_i A_{ir}B_{is}\right)^2\geq0.
+\end{align*}
+It is symmetric as well, completing the proof. This is the Schur product property. These arguments show semidefiniteness; the result need not be strictly positive definite, for instance when $f$ vanishes at one example.
+\end{solution}
+
+\section*{*Problem 7: Fisher Information}
+\textbf{a)} Let us say $\mathbf{r}$ follows the probability distribution $p(\mathbf{r};\theta)$. Show that the two definitions for
+the fisher information matrix:
+\[
+I_F(\theta)=\langle-\frac{\partial^2}{\partial\theta^2}\ln p(\mathbf{r}|\theta)\rangle
+\]
+and
+\[
+I_F(\theta)=\langle\left(\frac{\partial}{\partial\theta}\ln p(\mathbf{r}|\theta)\right)^2\rangle
+\]
+are equivalent, where $\langle..\rangle$ are expected values.
+
+\textbf{b)} Now we apply the definition above to neuroscience. Define $f(\theta)$ to be the tuning rate
+of the neuron that will equal to the average firing rate over the trials. Given a response
+distribution that is a gaussian noise with variance $\sigma(\theta)^2$, calculate the Fisher Information of
+this distribution. (Hint: It may be helpful to define $p(r|\theta)$)
+
+\textbf{c)} Again having $f(\theta)$ as the tuning rate of the neuron that equals to the average firing rate
+over the trials, consider a response distribution that is a poisson noise model with an observation period of time $T$. Determine how Fisher Information scales with different values of $T$.
+
+\begin{solution}
+\textbf{(a) Relating the two definitions.} I will start with one scalar parameter. The score is $s(\mathbf r;\theta)=\partial_\theta\ln p=p_\theta/p$. Assume a fixed support, enough differentiability, and sufficient integrability to move both derivatives through the integral. Normalization then gives
+\[
+\int p(\mathbf r;\theta)d\mathbf r=1,\qquad
+\int p_\theta\,d\mathbf r=0,\qquad
+\int p_{\theta\theta}\,d\mathbf r=0.
+\]
+In particular, $\mathbb E[s]=0$. Differentiating the log density a second time,
+\[
+\partial_\theta^2\ln p=\frac{p_{\theta\theta}}p-
+\left(\frac{p_\theta}p\right)^2.
+\]
+Multiplying by $p$ and integrating,
+\begin{align*}
+-\mathbb E[\partial_\theta^2\ln p]
+&=-\int p_{\theta\theta}\,d\mathbf r
++\int\frac{p_\theta^2}{p}\,d\mathbf r\\
+&=0+\mathbb E[(\partial_\theta\ln p)^2].
+\end{align*}
+That proves the equivalence under the regularity assumptions. These assumptions matter: a uniform distribution on $[0,\theta]$ has a moving boundary, so this derivation cannot just differentiate its density while ignoring the boundary.
+
+For a vector parameter the matrix version is
+\[
+[I_F]_{ab}=\mathbb E[(\partial_a\ln p)(\partial_b\ln p)]
+=-\mathbb E[\partial_a\partial_b\ln p].
+\]
+The scalar squared score in the question is one diagonal entry (or the full information when $\theta$ is scalar).
+
+\textbf{(b) Gaussian neuron response with stimulus-dependent variance.} The conditional model is
+\[
+p(r\mid\theta)=\frac1{\sqrt{2\pi}\sigma(\theta)}
+\exp\left[-\frac{(r-f(\theta))^2}{2\sigma(\theta)^2}\right],\qquad \sigma(\theta)>0.
+\]
+Writing $u=r-f(\theta)$, its log density is
+\[
+\ell=-\tfrac12\ln(2\pi)-\ln\sigma-\frac{u^2}{2\sigma^2}.
+\]
+Differentiation at fixed observed $r$ gives
+\[
+\partial_\theta\ell=-\frac{\sigma'}\sigma+
+\frac{u f'}{\sigma^2}+\frac{u^2\sigma'}{\sigma^3}
+=\frac{f'}\sigma z+\frac{\sigma'}\sigma(z^2-1),\qquad z=\frac{r-f}\sigma\sim\mathcal N(0,1).
+\]
+I have kept the derivative of the variance: dropping it would miss information carried by changes in the width of the response distribution. Using the Gaussian moments,
+\[
+\mathbb E[z^2]=1,\quad
+\mathbb E[z(z^2-1)]=0,\quad
+\mathbb E[(z^2-1)^2]=3-2+1=2,
+\]
+the squared score has expectation
+\[
+\boxed{I_F(\theta)=\frac{[f'(\theta)]^2}{\sigma(\theta)^2}
++2\left(\frac{\sigma'(\theta)}{\sigma(\theta)}\right)^2.}
+\]
+Equivalently, if $v(\theta)=\sigma(\theta)^2$, the second term is $[v'(\theta)]^2/(2v(\theta)^2)$. Constant variance leaves only $f'^2/\sigma^2$. A neuron can also convey information with $f'=0$ if its variance changes with $\theta$.
+
+\textbf{(c) Poisson spike count over time $T$.} Now $f(\theta)$ is a firing \emph{rate}. The count $R$ in a fixed observation window has mean $\lambda=T f(\theta)$:
+\[
+p(R=r\mid\theta)=e^{-Tf(\theta)}\frac{[Tf(\theta)]^r}{r!},\qquad r=0,1,\ldots.
+\]
+Thus
+\[
+\ell=-Tf+r\ln(Tf)-\ln(r!),\qquad
+\partial_\theta\ell=-Tf'+\frac{r f'}f
+=\frac{f'}f(r-Tf).
+\]
+Since a Poisson count has $\operatorname{Var}(R)=Tf$,
+\[
+\boxed{I_F(\theta;T)=\left(\frac{f'}f\right)^2\operatorname{Var}(R)
+=T\frac{[f'(\theta)]^2}{f(\theta)}.}
+\]
+This assumes $f>0$, a stationary Poisson rate, and a $T$ that does not depend on $\theta$. Doubling the observation time doubles the information. Independent windows add information, giving the same result. For an unbiased estimator the Cram\'er--Rao variance bound scales as $1/I_F\propto1/T$, so its standard-deviation bound scales as $T^{-1/2}$.
+
+If the observed response is the empirical rate $R/T$ instead of the count, the information is unchanged: for a known fixed $T$, this is a one-to-one relabeling of the observation. At $f=0$, a separate limiting treatment is needed.
+\end{solution}
+
+
+\clearpage
+\appendix
+\section{Figures from the numerical calculations}
+All figures are generated by the appended scripts, not sketches of expected outcomes. Seeds, trial counts, tolerances, model-selection rules, and limitations are given in the worked calculations. Numeric data and full-precision coefficients are saved alongside the source.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{figures/p1_priors.pdf}
+\caption{Problem 1: product of two Gaussian densities (raw and normalized), and MAP velocity versus observation uncertainty for a zero-mean Gaussian prior with standard deviation $0.1\,\mathrm{m/s}$.}\label{fig:p1}
+\end{figure}
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{figures/p2_recovery.pdf}
+\caption{Problem 2: exact-recovery fractions over 200 trials per point. Left: the specified three counterfeits, using L1 and minimum-norm L2. Right: random supports with $k=1,\ldots,5$, each deviation $+0.3$, using L1.}\label{fig:p2}
+\end{figure}
+\begin{figure}[htbp]
+\centering\includegraphics[width=.75\textwidth]{figures/p2_scaling.pdf}
+\caption{Problem 2: interpolated 50\% recovery thresholds and a through-origin fit to $Ck\ln(100/k)$. This finite-size comparison is evidence of the rough trend, not a proof of a universal law.}\label{fig:p2scale}
+\end{figure}
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{figures/p3_single.pdf}
+\caption{Problem 3: one $N=20$ dataset, fitted using \texttt{numpy.polyfit}. The unpenalized training error falls with degree, whereas the BIC includes a penalty for every additional coefficient. This illustration displays degrees 0--12; the trial study searches up to $\min(20,N-1)$.}\label{fig:p3single}
+\end{figure}
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{figures/p3_bic.pdf}
+\caption{Problem 3: 500 trials at each distinct sample size. Left: mean selected degree with variance error bars, as requested. Right: standard-deviation error bars for comparison. The generating degree is 10, but it is not fully recovered within this sample-size range under the specified noise rule.}\label{fig:p3bic}
+\end{figure}
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{figures/p4_regression.pdf}
+\caption{Problem 4: the supplied data with the selected L1/L2 polynomial fits, and five-fold validation MSE versus maximum degree. Both one-standard-error choices are degree 5. Error bars are fold standard errors at the selected penalty for each candidate degree.}\label{fig:p4}
+\end{figure}
+\clearpage
+\section{Reproducing the calculations}
+The original problem-only source and PDF are preserved in \texttt{original/}. Run the scripts from this directory, using an interpreter with NumPy, SciPy, Matplotlib, and scikit-learn installed. The environment used here had Python 3.12, NumPy 1.26.4, SciPy 1.15.3, Matplotlib 3.10.1, and scikit-learn 1.4.1.post1.
+\begin{lstlisting}[language=bash,numbers=none]
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 pset3_analysis.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 pset3_regression.py
+python3 pset3_checks.py
+latexmk -pdf -interaction=nonstopmode -halt-on-error "Pset 3.tex"
+\end{lstlisting}
+The first script writes the forward matrix, measurements, recovery fractions, BIC summaries, and figures for Problems 1--3. The second reads the included \texttt{polynomial.csv} and writes regression coefficients, cross-validation scores, and the fitted-data figure. The checks include deterministic recovery, polynomial-fit equivalence, and kernel examples.
+
+\section{Complete code for Problems 1--3}
+\lstinputlisting{pset3_analysis.py}
+\clearpage
+\section{Complete code for Problem 4}
+\lstinputlisting{pset3_regression.py}
+\clearpage
+\section{Small numerical checks}
+\lstinputlisting{pset3_checks.py}
+
+\end{document}
+

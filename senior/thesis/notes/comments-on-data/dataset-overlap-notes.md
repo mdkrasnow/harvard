@@ -31,3 +31,8 @@ Sources: [SSMuLA dataset definitions](https://github.com/fhalab/SSMuLA#datasets)
 Record source experiment, parental sequence, mutation coordinates, assay conditions, and measured/predicted status. Deduplicate full sequences across imports and splits; check parent homology where unseen-background generalization is claimed. Preserve published MegaScale cluster splits and group uncertainty by protein/background rather than treating every variant as independent.
 
 **Scope:** Source-level review only; no exhaustive row-by-row overlap audit, exact intersection counts, or complete data-license review. No finding currently warrants dropping a core dataset, but independence must be checked on the actual imported tables.
+
+
+## October 22 exact TrpB sequence audit
+
+The primary measured four-site import is now reconciled at 159,129 standard-amino-acid genotypes. Its 397-residue reference includes terminal `LEHHHHHH`; the pinned FLIP2 copy uses 389-residue core sequences. Strict construct-string matches are zero, but removing that exact suffix from primary strings (without shifting any site) matches all 159,129 core sequences, including every one of the 2,464 proposed test-ball vertices. The FLIP2 four-site-compatible set contains no additional genotype outside the measured-primary whitelist. This is an explicitly recorded representation mapping, not evidence of independent measurements. No phenotype values were compared; previous row-level outcome custody remains uncertified. See the [executed audit](../../experiments/controlled-fields/results.ipynb) and specification §27 for source hashes, cached sequence-only data and parser checks.

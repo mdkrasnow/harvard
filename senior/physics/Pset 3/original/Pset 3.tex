@@ -1,0 +1,253 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=2.2cm,top=3cm,bottom=2.2cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=black]{hyperref}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Problem Set 3}
+\fancyhead[R]{Physics286/AP286/MCB 198 Fall-2026}
+\fancyfoot[C]{\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6\baselineskip}
+\setstretch{1.65}
+\setlength{\emergencystretch}{3em}
+\setlist[enumerate,1]{label=\arabic*.}
+\setlist[enumerate,2]{label=(\alph*)}
+
+\begin{document}
+\section*{Notes on how LLMs were used for this problem set}
+An LLM was used to convert the provided Pset PDF to a LaTeX document.
+
+\begin{center}
+\LARGE Problem set 3: Due Nov 3, * problems optional for MCB198
+\end{center}
+
+\subsection*{Problem 1 Priors and velocity estimation}
+This question is about the details of the interaction of a prior and signal in the motion
+detection papers. A Gaussian or normal distribution whose parameters are the mean $\mu$ and
+variance $\sigma^2$, denoted $\mathcal{N}(\mu,\sigma^2)$, has probability density function
+\[
+\frac{1}{\sqrt{2\pi\sigma^2}}\exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right)
+\]
+\begin{itemize}
+\item (a) Given two normal distributions $\mathcal{N}(\mu_0,\sigma_0^2)$ and $\mathcal{N}(\mu_1,\sigma_1^2)$, what are the shape and
+parameters of their product? Plot a (non-trivial) example of both normals and their
+product on the same axes.
+\item (b) Suppose a Bayesian observers prior estimation of the velocity of a moving object is
+$\mathcal{N}(\mu_0,\sigma_0^2)$, and she sees an object whose true velocity is $v$, observed with uncertainty
+$\sigma_1$, so that she actually sees $\mathcal{N}(v,\sigma_1^2)$. How does our \emph{maximum a posteriori} estimate of
+the object's velocity change with the uncertainty? Suppose $\sigma_0=0.1$m/s, and plot the
+variation of estimated velocity with observation uncertainty for each of the velocities
+$v=0.02,0.2,2$m/s.
+\item (c) How would your answer to the previous part change if we had an exponential rather
+than a Gaussian prior?
+\end{itemize}
+
+\subsection*{Problem 2 Compressed Sensing}
+Consider the problem discussed in class of determining how to find out if a coin is a
+counterfeit using a binary search algorithm. Assume that you start with 100 coins and you
+know that the number of counterfeits is 3, and you plan to make n measurements. Create
+a sampling operator or sensing matrix that corresponds to a matrix of dimension nN (here
+$n << N=100$), where each row corresponds to a choice of coins that are weighed together.
+If the coins are characterized by a weight that is different for a counterfeit, we have a real
+signal determined by the $100\times1$ vector $\vec{x}$ and the sampled signal is $\Phi.\vec{x}=b$.
+
+Coding notes: check out \url{http://cvxr.com/cvx/} for a tutorial on convex programming in
+Matlab. Please feel free to use the following code, which minimizes $||x||_1$ with the constraint
+$Ax=b$. The CVX package must first be installed by downloading the package, moving
+the unzipped cvx/ directory to your MATLAB folder, and adding the path. Then run cvx
+setup.m. Remove the line cvx quiet true if you'd like to see the guts of the optimization.
+This can also be modified to calculate the $L_2$ norm, though there are also plenty of built-in
+Matlab functions for this.
+
+\begin{flushleft}
+Code: cvx begin\\
+cvx quiet true\\
+variable x(N)\\
+minimize(norm(x,1))\\
+subject to\\
+A * x == B\\
+cvx end
+\end{flushleft}
+
+Feel free to use ChatGPT or other LLMs to write code for this or any of other problems on
+this pset.
+
+\begin{enumerate}[label=(\alph*)]
+\item You are given that coins 13, 37 and 71 are counterfeits. That is, the solution is k-sparse
+with k = 3, with mass deviations from the nominal mass given by values $x_{13}=0.3$,
+$x_{37}=+0.44$, $x_{71}=0.33$, and all other $x_i=0$. Solve the forward problem to determine
+$b$ if the sensing matrix is populated randomly with 0 or 1 based on a coin flip (using
+round(rand) in matlab, for example). Use n = 25.
+\item Now use the measurement vector that you obtained to solve the inverse problem. That
+is, find $x$ given $b$ with different random choices for $\Phi$, with n from 5 to 25. First use least
+squares (i.e. $L_2$) minimization to solve the problem, and then use $L_1$ minimization (i.e.
+minimize $||x||_1$ subject to $\Phi x=b$). How does the performance improve with increasing
+$n$? Plot the fraction of the time you succeed as a function of the number of weighings $n$.
+\item Assume that the number of counterfeit coins varies from 1 to 5, and each counterfeit
+coin has a mass deviation of $+0.3$. Repeat the procedure in (a) for some choice of $\Phi$
+and then follow (b) and plot the the fraction of time you succeed as a function of the
+size of the sensing operator. Now use the information associated with the characteristic
+number of weighings required to be accurate half the time to deduce a scaling relation
+connecting the number of weighings required to the relative fraction of counterfeit coins.
+Can you rationalize this relation?
+\end{enumerate}
+
+\subsection*{Problem 3 Occam's razor}
+Adapted from $Biophysics:Searching\ for\ Principles$ by William Bialek.
+
+Consider data $\mathcal{D}=\{(x_i,y_i)\}$ where we know that
+\[
+y_i=f(x_i;\mathbf{a})+\epsilon_i
+\]
+where $f(x_i;\mathbf{a})$ is a function with parameters $\mathbf{a}$, and $\epsilon_i\sim\mathcal{N}(0,\sigma^2)$ is an additive noise term.
+
+We assume that $f$ is a polynomial with coefficients $\mathbf{a}$. Consider the class of all polynomials
+of degree $K$. Each of these polynomials can be viewed as a generative model of our data,
+and we seek to choose a model that both explains our current data and is able to generalize
+to new data. This problem explores the use of the Bayesian Information Criterion (BIC) for
+model selection. Define the $\chi^2$ (\emph{chi-squared}) error term for each model of the class as:
+\[
+\chi^2=\frac{1}{\sigma^2}\sum_{i=1}^N\left(y_i-\sum_{j=0}^K a_jx_i^j\right)^2
+\]
+Using this notation, a formulation of the BIC can be written as:
+\[
+-\ln P(x_i,y_i|\text{model class})\approx\frac{N}{2}\ln(2\pi\sigma^2)
+-\sum_{i=1}^N\ln p(x_i)+\frac{1}{2}\chi^2_{\min}+\frac{K+1}{2}\ln N
+\]
+where $\chi^2_{\min}(K)$ denote the minimum value of the $\chi^2$ over the set of polynomial models with
+$K$ parameters. Finally, assume that $x_i\sim Unif(-5,5)$ and that each $a_j\sim Unif(-1,1)$. Let
+$K_{true}=10$.
+\begin{enumerate}[label=(\alph*)]
+\item Write code that generates $N$ data points in the following way:
+\begin{enumerate}[label=\arabic*.]
+\item Generate a polynomial $f(x)=\sum_{j=0}^{K_{true}}a_jx^j$
+\item Sample $N$ points $x_i$
+\item Compute $y_i=f(x_i)+\epsilon_i$ where $\epsilon$ is sampled from $\mathcal{N}(0,\sigma^2)$ with $\sigma=$ $\frac{\max_i f(x_i)-\min_i f(x_i)}{10}$.
+\end{enumerate}
+\item For a set of $y_i$ generated above and a given $K$, write a function that minimizes $\chi^2$ for
+a polynomial of degree $K$ by solving for $\mathbf{a}$ using numpy \texttt{polyfit}. Check for $N=20$
+that $\chi^2_{\min}(K)$ is a decreasing function of $K$.
+\item For $N=20$ samples, run 500 trials. This involves generating a new polynomial for
+each trial, then from that polynomial, 20 sample data points $\{(x_i,y_i)\}$. For each trial,
+we can calculate the optimal $K$ by minimizing BIC. Compute the mean and variance
+of the optimal $K$ over 500 trials.
+\item For $N$ ranging from 3 to $3\cdot10^4$ on a log scale (you can use the function $3 *$ $np.logspace(0,4,40)$ as your values of $N$), compute the mean and variance of the optimal $K$ over 500 trials for each $N$. Plot your results, where the x-axis is the number of
+samples ($N$) on a log-scale, and the y-axis is the mean value of the optimal $K$ with error
+bars indicating the variance over 500 trials (recreating the plot shown below: Fig. 1).
+Verify that minimizing the BIC controls the complexity of the fit, selecting a nontrivial
+optimal $K$. You should observe that the optimal $K$ is smaller than $K_{true}$ for small data
+sets, and approaches $K_{true}$ as you analyze larger data sets.
+\end{enumerate}
+
+\section*{Problem 4: Regression}
+Load the ''polynomial.csv''on the computer. It contains x and y coordinates of a random
+polynomial of unknown (but not greater than 12th) degree. Conduct polynomial regression
+on the dataset, using L1 and L2 regularization to control the degree of the polynomial and
+determine the degree, as well as the coefficients of the polynomial. Write a well-commented
+code and justify your steps. For example, comment on the polynomial coefficients, training/\allowbreak validation errors, a plot of the data with the fitted curve,
+
+\section*{Problem 5: Boosting}
+\begin{enumerate}
+\item Initialize the observation weights $w_n=1/N$, $n=1,2,\ldots,N$
+\item For $m=1$ to $M$:
+\begin{enumerate}
+\item Fit a classifier $y_m(\mathbf{x})$ to the training data using weights $w_n$.
+\item Compute
+\[
+\epsilon_m=\frac{\sum_{n=1}^N w_n I(t_n\ne y_m)}{\sum_{n=1}^N w_n}.
+\]
+\item Compute $\alpha_m=\log((1-\epsilon_m)/\epsilon_m)$.
+\item Set $w_n\leftarrow w_n\cdot\exp[\alpha_m\cdot I(t_n\ne y_m(\mathbf{x}_n))]$, $n=1,2,\ldots,N$.
+\end{enumerate}
+\item Output $y(\mathbf{x})=\left[\sum_{m=1}^M\alpha_m y_m(\mathbf{x})\right]$.
+\end{enumerate}
+
+Consider the exponential error function defined by
+\begin{equation}
+E=\sum_{n=1}^N\exp[-t_n f_m(\mathbf{x}_n)] \tag{III.1}\label{eq:III1}
+\end{equation}
+where $f_m(\mathbf{x})$ is a classifier defined in terms of a linear combination of base classifiers $y_l(\mathbf{x})$ of
+the form
+\begin{equation}
+f_m(\mathbf{x})=\frac{1}{2}\sum_{l=1}^m\alpha_l y_l(\mathbf{x}) \tag{III.2}\label{eq:III2}
+\end{equation}
+where $t_n\in\pm1$ are the training target values. We want to minimize $E$ with respect to
+both the weighting coefficients $a_l$ and the parameters of the base classifiers $y_l(\mathbf{x})$. However,
+instead of doing a global error function minimization, we shall suppose that the base classifiers
+$y_1(\mathbf{x}),\ldots,y_{m-1}(\mathbf{x})$ are fixed, as are their coefficients $\alpha_1,\ldots,\alpha_{m-1}$, and so we are minimizing
+only with respect to $\alpha_m$ and $y_m(\mathbf{x})$. Separating off the contribution from the base classifier
+$y_m$, we can write the error as
+\begin{equation}
+\begin{aligned}
+E&=\sum_{n=1}^N\exp[-t_n f_{m-1}(\mathbf{x}_n)-\frac{1}{2}t_n\alpha_m y_m(\mathbf{x}_n)]\\
+&=\sum_{n=1}^N w_n^{(m)}\exp[-\frac{1}{2}t_n\alpha_m y_m(\mathbf{x}_n)]
+\end{aligned}\tag{III.3}
+\end{equation}
+where $w_n^{(m)}=\exp[-t_n f_{m-1}(\mathbf{x}_n)]$ can be viewed as constants because we are optimizing only
+$\alpha_m$ and $y_m(\mathbf{x})$. If we denote $T_m$ as the set of correctly classified data points under $y_m(\mathbf{x})$ and
+$\mathcal{M}_m$, the set of misclassified points, we can rewrite the error function in the form of
+\begin{equation}
+\begin{aligned}
+E&=e^{-\alpha_m/2}\sum_{n\in T_m}w_n^{(m)}+e^{\alpha_m/2}\sum_{n\in\mathcal{M}_m}w_n^{(m)}\\
+&=(e^{\alpha_m/2}-e^{-\alpha_m/2})\sum_{n=1}^N w_n^{(m)}I(y_m(\mathbf{x}_n)\ne t_n)+e^{-\alpha_m/2}\sum_{n=1}^N w_n^{(m)}
+\end{aligned}\tag{III.4}\label{eq:III4}
+\end{equation}
+Where $I(y_m(\mathbf{x}_n)\ne t_n)$ is the indicator function
+\begin{enumerate}
+\item By differentiating the error function in \ref{eq:III4} with respect to $\alpha_m$, show that the parameters $\alpha_m$ in the AdaBoost algorithm are updated using $\alpha_m=\log((1-\epsilon_m)/\epsilon_m)$ where
+$\epsilon_m$ is defined in the AdaBoost Algorithm above.
+\item By making a variational minimization of the expected exponential error function
+\begin{equation}
+\mathbb{E}_{\mathbf{x},t}\exp[-ty(\mathbf{x})]=\sum_t\int\exp[-ty(\mathbf{x})]p(t|\mathbf{x})p(\mathbf{x})\mathbf{x}\tag{III.5}
+\end{equation}
+with respect to all possible functions $y(\mathbf{x})$, show that the minimizing function is given
+by
+% The missing parenthesis in the numerator is present in the supplied PDF.
+\begin{equation}
+y(\mathbf{x})=\frac{1}{2}\ln(\frac{p(t=1|\mathbf{x}}{p(t=-1|\mathbf{x})})\tag{III.6}
+\end{equation}
+\item *Show that the exponential error function (\ref{eq:III1}), which is minimized by the AdaBoost
+algorithm, does not correspond to the log likelihood of any well-behaved probabilistic
+model. This can be done by showing that the corresponding conditional distribution
+$p(t|\mathbf{x})$ cannot be correctly normalized.
+\item * Show that the sequential minimization of the sum-of-squares error function for an
+additive model of the form (\ref{eq:III2}) in the style of boosting simply involves fitting each
+new base classifier to the residual errors $t_n-f_{m-1}(\mathbf{x}_n)$ from the previous model.
+\end{enumerate}
+
+\section*{*Problem 6: Kernels}
+Let's start by figuring out how to construct a valid kernel function. What is a valid kernel
+function? For us to be able to interpret the kernel as an inner product between some feature
+vectors, the matrix $K=(K_{ij})$ defined by $K_{ij}=K(\mathbf{x}_i,\mathbf{x}_j)$, has to be positive semi-definite
+for any finite set of examples $\mathbf{x}_1,\ldots,\mathbf{x}_n$. For example, this is the case for the simple linear
+kernel $K(\mathbf{x}_i,\mathbf{x}_j)=\mathbf{x}_i^T\mathbf{x}_j$ since $K=\mathbf{X}^T\mathbf{X}$ where $\mathbf{X}=[\mathbf{x}_1\ldots\mathbf{x}_n]^T$.
+\begin{enumerate}
+\item Show the sum of any two kernels $K=K_1(\mathbf{x}_i,\mathbf{x}_j)+K_2(\mathbf{x}_i,\mathbf{x}_j)$ is a valid kernel.
+\item Show $f(\mathbf{x}_i)K(\mathbf{x}_i,\mathbf{x}_j)f(\mathbf{x}_j)$ is a valid kernel for any $f:\mathbb{R}^n\to\mathbb{R}$
+\item Show elementwise product of two kernels $K_1,K_2$ is a kernel: $K(\mathbf{x}_i,\mathbf{x}_j)=$ $K_1(\mathbf{x}_i,\mathbf{x}_j)K_2(\mathbf{x}_i,\mathbf{x}_j)$
+\end{enumerate}
+
+\section*{*Problem 7: Fisher Information}
+\textbf{a)} Let us say $\mathbf{r}$ follows the probability distribution $p(\mathbf{r};\theta)$. Show that the two definitions for
+the fisher information matrix:
+\[
+I_F(\theta)=\langle-\frac{\partial^2}{\partial\theta^2}\ln p(\mathbf{r}|\theta)\rangle
+\]
+and
+\[
+I_F(\theta)=\langle\left(\frac{\partial}{\partial\theta}\ln p(\mathbf{r}|\theta)\right)^2\rangle
+\]
+are equivalent, where $\langle..\rangle$ are expected values.
+
+\textbf{b)} Now we apply the definition above to neuroscience. Define $f(\theta)$ to be the tuning rate
+of the neuron that will equal to the average firing rate over the trials. Given a response
+distribution that is a gaussian noise with variance $\sigma(\theta)^2$, calculate the Fisher Information of
+this distribution. (Hint: It may be helpful to define $p(r|\theta)$)
+
+\textbf{c)} Again having $f(\theta)$ as the tuning rate of the neuron that equals to the average firing rate
+over the trials, consider a response distribution that is a poisson noise model with an observation period of time $T$. Determine how Fisher Information scales with different values of $T$.
+\end{document}
