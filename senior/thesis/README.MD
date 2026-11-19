@@ -6,27 +6,17 @@ This is a repo where I will collect all of my resoureces and notes that I will u
 
 - [Experimental reassessment and specification](<documentation/Informed Thesis Plan/experimental-specification.md>): target audit, bounded controlled comparisons, biological-objective recommendation, and protected-evaluation gates. Protein training remains paused.
 
-## Current experimental decision — October 22
+## Current status — November 19
 
-Protein training remains paused. The [results notebook](experiments/controlled-fields/results.ipynb) and [figures](experiments/controlled-fields/diagnostic-figures.pdf) separate these findings:
+All earlier Scalar EqM experiments (the Poelwijk protein pilot, controlled-field studies C1–C3, and Sudoku S1–S2) used an adapter with **no SiT transformer blocks**: an MLP backbone carrying the EqM head and loss. That adapter and every experiment built on it were removed. Their code, results and full write-ups are recoverable at commit `c0ce5a9`; one-line findings remain in the [specification](<documentation/Informed Thesis Plan/experimental-specification.md>) under "Superseded sections".
 
-| Question | Current evidence |
-|---|---|
-| Is the implementation faithful? | Native fields, losses and parameter gradients match. The protein MLP is an intentional, material architecture adaptation. |
-| Can the scalar learn controlled fields? | C1 and the wider known-field/native finite-source controls pass. Native finite-source normalized squared field error is 1.07–1.26% across three seeds. The original continuous C2 remains negative. |
-| Does low field error ensure good samples? | No. Dot models have low field error but poor samples, and a smaller step does not cure them. Exact-source distances are also reported alongside the registered sample-reference scores. Oracle-only checks also expose a non-data attractor in a different source/scale regime. |
-| Does direct Scalar EqM add prediction value? | Its advancement gate remains closed: averaged scalar loses to quadratic/augmented regression in all three new labeled-subset means. Free/dot controls are stronger on this synthetic task, but that is a separate exploratory result. |
-| Is protected biological evaluation ready? | No. Geometry, training-only replicate checks and initial-count coverage are audited; coverage is uneven, one historical TrpB target display is confirmed, and proposed-holdout custody/post-selection quality remain uncertified. The FLIP2 overlap is the same source experiment. |
+Current work is a faithful port of canonical EqM (SiT backbone, upstream training recipe) to 4×4 Sudoku: [experiments/sudoku](experiments/sudoku/README.md), specification §40.
 
-The immediate scientific decision is a new prospective application hypothesis before any protein run. The current results support field learnability on controlled problems; they do not establish protein benefit. The original models, result archives and canonical code are preserved. See [the specification](<documentation/Informed Thesis Plan/experimental-specification.md>), §§29–36, for the decision framework, limitations and rerun boundaries.
+## Code and data
 
-The controlled-results notebook is the replay entry point, verified in a fresh Python 3.12/PyTorch 2.6 Jupyter kernel. It checks cached evidence without fitting or downloads. CPU is the common qualified backend; the optional MPS check retains two pointwise field-tolerance misses and reports no MPS timing. Fixed-work costs and their scope are in specification §31.
-
-## Data and EDA
-
-- [Poelwijk pilot](<Datasets and Data Loading/poelwijk/eda.ipynb>): executed data audit and EDA; original sources are preserved in the adjacent `sources.zip`.
-- [Pilot and diagnostic results](<Datasets and Data Loading/poelwijk/pilot.ipynb>): executed canonical reconciliation, CPU benchmarks, and three-seed pilot. No clear overall EqM gain; the unused calibration code has been removed, with its negative result retained as a static record. Original selected models/metrics remain in [results.npz](<Datasets and Data Loading/poelwijk/results.npz>); `embeddings.npz` remains reusable.
-- [Scalar EqM protein adapter](models/scalar_eqm.py): reuses native code from the commit-pinned, licensed `models/canonical_eqm.zip` source snapshot.
+- `models/canonical_eqm.zip`: commit-pinned, licensed, hash-verified EqM source snapshot (unmodified).
+- [Poelwijk data audit and EDA](<Datasets and Data Loading/poelwijk/eda.ipynb>); original sources in the adjacent `sources.zip`; `embeddings.npz` remains reusable.
+- [Analytic target checks](<documentation/Informed Thesis Plan/target_checks.py>): curl, Stokes, projection and conditional-null identities; no data or training.
 
 ## General Outline:
 1. Do some literature review to support asking the central question of the paper

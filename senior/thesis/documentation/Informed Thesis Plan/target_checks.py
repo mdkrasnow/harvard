@@ -1,4 +1,4 @@
-"""Independent target-identification checks; no assay-label access or training.
+"""Analytic target-identification checks: curl, Stokes, projection and the conditional quadratic null. No data, labels or training.
 
 Run: python3 'senior/thesis/documentation/Informed Thesis Plan/target_checks.py'
 Clean X ~ N(0, diag(variance)), noise ~ N(0,I), gamma ~ Uniform(0,1).
@@ -6,9 +6,6 @@ The field sign and c(gamma) follow the pinned native direct EqM implementation.
 """
 
 import json
-import hashlib
-from pathlib import Path
-import sys
 
 import numpy as np
 from scipy.integrate import quad, quad_vec
@@ -36,105 +33,6 @@ def marginal_field(point, variance=(0.25, 4.0)):
     field = x*b/density
     jacobian = np.diag(b/density) + x[:, None]*(db/density - b[:, None]*dd[None, :]/density**2)
     return field, jacobian
-
-
-def finite_library_field(points, clean, quadrature_order):
-    """Bayes field for a uniform finite clean library, marginalizing hidden gamma.
-
-    Stream log-scaled likelihoods: do not materialize points x gamma x library.
-    The second moment distinguishes irreducible target noise from field error.
-    """
-    d = clean.shape[1]
-    x2, z2 = (points*points).sum(1), (clean*clean).sum(1)
-    dot = points @ clean.T
-    distance_to_clean = np.maximum(x2[:, None]+z2[None, :]-2*dot, 0)
-    shift = np.full(len(points), -np.inf)
-    denominator, second = np.zeros(len(points)), np.zeros(len(points))
-    coefficients = np.zeros((len(points), len(clean)))
-    nodes, weights = np.polynomial.legendre.leggauss(quadrature_order)
-    for lo, hi in [(0.0, 0.8), (0.8, 1.0)]:
-        for node, weight in zip(nodes, weights):
-            g = (lo+hi)/2 + (hi-lo)*node/2
-            distance = np.maximum(x2[:, None]+g*g*z2[None, :]-2*g*dot, 0)
-            log_weight = -d*np.log1p(-g)-distance/(2*(1-g)**2)+np.log(weight*(hi-lo)/2)
-            peak = np.maximum(shift, log_weight.max(1))
-            rescale, w = np.exp(shift-peak), np.exp(log_weight-peak[:, None])
-            b = 4*min(1.0, 5-5*g)/(1-g)
-            denominator = denominator*rescale+w.sum(1)
-            coefficients = coefficients*rescale[:, None]+b*w
-            second = second*rescale+b*b*(w*distance_to_clean).sum(1)
-            shift = peak
-    field = (coefficients@clean-points*coefficients.sum(1)[:, None])/denominator[:, None]
-    moment = second/denominator/d
-    variance = moment-(field*field).mean(1)
-    assert variance.min() > -1e-7
-    return field, moment, np.maximum(variance, 0)
-
-
-def empirical_check():
-    """Training-only target audit and stored-field inference; no new label access."""
-    folder = Path(__file__).resolve().parents[2]/'Datasets and Data Loading/poelwijk'
-    archive = folder/'results.npz'
-    before = hashlib.sha256(archive.read_bytes()).hexdigest()
-    with np.load(folder/'embeddings.npz', allow_pickle=False) as cache:
-        embeddings = cache['embeddings']
-    with np.load(archive, allow_pickle=False) as saved:
-        ids = saved['primary/train_ids']
-        assert (saved['split'][ids] == 1).all()
-        clean = ((embeddings[ids]-saved['primary/x_mean'])/saved['primary/x_std']).astype(float)
-    rng = np.random.default_rng(20261024)
-    indices = rng.integers(len(clean), size=24)
-    gamma = np.repeat([0.1, 0.3, 0.5, 0.7, 0.85, 0.95], 4)[:, None]
-    points = gamma*clean[indices]+(1-gamma)*rng.standard_normal((24, 320))
-    _, vectors = np.linalg.eigh(clean.T@clean/len(clean))
-    pc1, pc2 = vectors[:, -1].copy(), vectors[:, -2].copy()
-    for vector in [pc1, pc2]:
-        vector *= np.sign(vector[np.argmax(np.abs(vector))])
-    normal = np.random.default_rng(20261025).standard_normal(320)
-    normal -= (normal@pc1)*pc1
-    normal /= np.linalg.norm(normal)
-    queries = []
-    for direction in [pc2, normal]:
-        for h in [0.01, 0.001, 0.0001]:
-            queries.extend([points[12]+h*pc1, points[12]-h*pc1,
-                            points[12]+h*direction, points[12]-h*direction])
-    all_points = np.r_[points, queries]
-    f256, _, _ = finite_library_field(all_points, clean, 256)
-    f512, moment, variance = finite_library_field(all_points, clean, 512)
-    relative_change = np.linalg.norm(f512-f256)/np.linalg.norm(f512)
-    assert relative_change < 1e-6
-    curls, offset = {}, 24
-    for name, direction in [('PC1-PC2', pc2), ('PC1-random-orthogonal', normal)]:
-        values = []
-        for h in [0.01, 0.001, 0.0001]:
-            f = f512[offset:offset+4]
-            offset += 4
-            values.append(float(((f[0]-f[1])@direction-(f[2]-f[3])@pc1)/(2*h)))
-        assert abs(values[-1]-values[-2]) < 1e-5 and abs(values[-1]) > 0.1
-        curls[name] = values
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(folder.parent.parent/'models'))
-    import torch
-    from scalar_eqm import ProteinScalarEqM
-    torch.set_num_threads(4)
-    excess_errors = {}
-    with np.load(archive, allow_pickle=False) as saved:
-        for objective in ['supervised', 'combined', 'eqm_only']:
-            key = f'primary/{objective}/seed0'
-            model = ProteinScalarEqM().cpu()
-            model.load_state_dict({name[len(key+'/state/'):]: torch.from_numpy(saved[name].copy())
-                                   for name in saved.files if name.startswith(key+'/state/')})
-            model.eval()
-            predicted = model(torch.tensor(points, dtype=torch.float32), train=False).detach().numpy()
-            excess_errors[objective] = float(np.mean((predicted-f512[:24])**2)/np.mean(f512[:24]**2))
-            assert all(p.grad is None for p in model.parameters())
-    assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
-    return dict(training_probes=24, probe_seed=20261024, local_gamma=0.7,
-                h=[0.01, 0.001, 0.0001], local_curls=curls,
-                quadrature_relative_change=float(relative_change),
-                conditional_noise_fraction=float(variance[:24].mean()/moment[:24].mean()),
-                selected_seed0_excess_field_error_over_zero=excess_errors,
-                original_pilot_sha256=before)
 
 
 def projection_check(size):
@@ -277,5 +175,3 @@ if __name__ == '__main__':
     expected = (label*label+1)*(prediction-label)**2/3
     assert abs(relative_potential_loss.mean()-expected) < 5*relative_potential_loss.std()/np.sqrt(len(gamma))
     print('PASS: conditional quadratic EqM loss/gradient equals MSE plus a parameter-independent constant; oracle root iteration contracts by <=0.8.')
-    print(json.dumps(empirical_check(), indent=2))
-    print('PASS: empirical training-only target has nonzero local curl; quadrature converged; original archive unchanged.')
