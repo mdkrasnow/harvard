@@ -44,7 +44,7 @@ def _declarations(filename, names, namespace):
     return SimpleNamespace(**{name: namespace[name] for name in names})
 
 
-_models = _declarations("models.py", ["modulate", "TimestepEmbedder", "LabelEmbedder", "ScalarEnergyHead", "EqM"],
+_models = _declarations("models.py", ["modulate", "TimestepEmbedder", "LabelEmbedder", "FinalLayer", "ScalarEnergyHead", "EqM"],
                         dict(torch=torch, nn=nn, np=np, math=math))
 _path = _declarations("transport/path.py", ["expand_t_like_x", "ICPlan", "GVPCPlan", "VPCPlan"], dict(th=torch, np=np))
 _utils = _declarations("transport/utils.py", ["mean_flat"], dict(th=torch))
@@ -58,23 +58,30 @@ class _TokenMLP(nn.Sequential):
 
 
 class ProteinScalarEqM(_models.EqM):
-    """MLP protein backbone; unchanged native head, conditioning, and -grad(E).
+    """MLP protein backbone; unchanged native head, conditioning, and field.
 
     One pooled protein embedding is one token; no image positional signal,
     transformer blocks, class diversity, CFG dropout, or noise conditioning.
     Canonical initialization is retained for every component that is present.
+    ebm selects the canonical parameterization: 'direct' (scalar head, -grad E),
+    or the original-EqM FinalLayer modes 'none' (free field), 'l2' and 'dot'.
     """
 
-    def __init__(self, dim=320, width=128):
+    def __init__(self, dim=320, width=128, ebm="direct", classes=1):
         nn.Module.__init__(self)
-        self.ebm, self.uncond = "direct", True
+        if ebm not in {"direct", "none", "l2", "dot"}:
+            raise ValueError(ebm)
+        self.ebm, self.uncond = ebm, True
         self.x_embedder = _TokenMLP(nn.Linear(dim, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU())
+        # One token of dim channels: canonical unpatchify maps [B,1,dim] -> [B,dim,1,1].
+        self.x_embedder.patch_size, self.out_channels, self.learn_sigma = (1, 1), dim, False
         self.pos_embed = nn.Parameter(torch.zeros(1, 1, width), requires_grad=False)
         self.t_embedder = _models.TimestepEmbedder(width)
-        self.y_embedder = _models.LabelEmbedder(1, width, 0.)
+        self.y_embedder = _models.LabelEmbedder(classes, width, 0.)
         self.blocks = nn.ModuleList()
-        self.energy_head = _models.ScalarEnergyHead(width)
-        self.final_layer = None
+        direct = ebm == "direct"
+        self.energy_head = _models.ScalarEnergyHead(width) if direct else None
+        self.final_layer = None if direct else _models.FinalLayer(width, 1, dim)
         # Reuse the exact nested linear initializer, not a retyped equivalent.
         model_tree = ast.parse(sources["models.py"])
         eqm = next(node for node in model_tree.body if getattr(node, "name", None) == "EqM")
@@ -86,7 +93,8 @@ class ProteinScalarEqM(_models.EqM):
         nn.init.normal_(self.y_embedder.embedding_table.weight, std=0.02)
         nn.init.normal_(self.t_embedder.mlp[0].weight, std=0.02)
         nn.init.normal_(self.t_embedder.mlp[2].weight, std=0.02)
-        for layer in [self.energy_head.adaLN_modulation[-1], self.energy_head.linear]:
+        head = self.energy_head if direct else self.final_layer
+        for layer in [head.adaLN_modulation[-1], head.linear]:
             nn.init.zeros_(layer.weight)
             nn.init.zeros_(layer.bias)
 
@@ -102,7 +110,8 @@ class ProteinScalarEqM(_models.EqM):
             return super().forward(x, t, y, **kwargs)
 
     def energy(self, x):
-        return self.forward(x, energy_only=True)
+        # dot/l2 reduce over canonical (C,H,W) dims; direct flattens, so [B,D,1,1] serves all.
+        return self.forward(x.reshape(len(x), -1, 1, 1), energy_only=True)
 
 
 class _FixedBatchTransport(_transport.Transport):
@@ -115,13 +124,15 @@ class _FixedBatchTransport(_transport.Transport):
         return self.gamma, self.noise, clean
 
 
-def eqm_loss(model, clean, gamma, noise):
-    """Canonical per-coordinate mean, then batch mean; fixed draws pair arms."""
+def eqm_loss(model, clean, gamma, noise, y=None):
+    """Canonical per-coordinate mean, then batch mean; fixed draws pair arms.
+    y: optional class labels, passed through the canonical model_kwargs."""
     if clean.ndim != 2 or clean.shape != noise.shape or gamma.shape != (clean.shape[0], 1):
         raise ValueError("Expected clean/noise [B,D] and gamma [B,1].")
     clean4 = clean[:, :, None, None]
     transport = _FixedBatchTransport(gamma, noise[:, :, None, None])
-    return transport.training_losses(model, clean4, {"train": True})["loss"].mean()
+    kwargs = {"train": True} if y is None else {"train": True, "y": y}
+    return transport.training_losses(model, clean4, kwargs)["loss"].mean()
 
 
 def protein_loss(model, clean, brightness, gamma, noise, objective):

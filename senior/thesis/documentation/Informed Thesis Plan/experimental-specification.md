@@ -842,3 +842,321 @@ All 84 full registered test predictions replayed successfully, including indepen
 | dot | 0.010216 / 0.008321 / 0.009648 | 0.029953 / 0.028606 / 0.039853 |
 
 Median residual probe variation divided by the u=0 residual RMS is 0.451 for vector and 0.446 for dot; their median prediction/proxy discrepancies are 0.166 and 0.165 training-label SD, respectively. The finite probes therefore demonstrate material state dependence in these fitted controls. Their measured behavior cannot simply be described as a context-only affine field. This does not compare a separately trained proxy, identify the cause of the gain, isolate conservative geometry (all phenotype fields are one dimensional), or repair optimization/output-scale matching. A fixed trained model can rely on iteration even when a different feedforward regressor could learn its final prediction. The direct-scalar-versus-quadratic negative result and biological stop remain unchanged. All methods, tasks and individual cases are retained in the notebook; this is a post hoc diagnostic, not a promoted new prediction method.
+
+## 37. Prospective S1: objective versus landscape on 4×4 Sudoku
+
+Frozen 2026-11-17, before the blinded tuning outcomes were opened and before any full-scale pair evaluation. Code: `experiments/sudoku/s1.py`; companion description: `experiments/sudoku/README.md`. This is a nonbiological, fully specified combinatorial test. It is not evidence about protein landscapes, and it authorizes no protein training.
+
+**Question.** A Scalar EqM energy is trained on a per-board objective. Does the landscape it induces recover a pairwise relation that is absent from the loss: similarity of completion sets? It must do so beyond what (i) input-space edit distance and (ii) the per-board objective already explain.
+
+**Definitions.**
+- **Completion set.** 𝒢 is the set of 288 4×4 grids. S(b) = {g ∈ 𝒢 : g agrees with every clue of b}. It is computed exactly as a 288-bit set.
+- **Completion complex.** The consistent boards form the down-closed complex 𝒦 (15,802,049 boards). Its cover moves are adding or erasing one clue.
+- **Objective.** u(b) = log(288/|S(b)|). The supervised target is E\* = log|S|/sd_u, an increasing affine map of −u that is nonnegative for `l2`.
+- **Ground truth.** d_C = 1 − Jaccard(S(b), S(b′)).
+- **Edit distance.** h = |b △ b′| over assignment sets.
+- **Landscape distance.** d_β is the Dijkstra shortest path in the subgraph of 𝒦 that uses only assignments from b ∪ b′. Edge cost is exp(β(Ê_u + Ê_v)/2), where Ê is standardized over all subgraph boards. The primary value is β = 1; the sensitivity values are {0.5, 2, 4}.
+- **Asserted and derived properties of d_β.** d_0 = h (asserted for 50 pairs). d_β is invariant to E → aE + c (a > 0). As β → ∞, (1/β) log d_β converges to the minimax barrier. d_β is a symmetric premetric, not a metric; every endpoint is rank-based.
+
+**Fits.** Each seed (0, 1, 2) has 14 fits, paired within the seed (identical batches, γ and noise; shared tensors cloned from one seeded reference, asserted):
+
+| Mode | Fits |
+|---|---|
+| `direct` (scalar head) | supervised, combined (+0.1·EqM), eqm_only, shuffled-label |
+| `l2` (½‖G‖²) | the same four |
+| `dot` (−x·G) | the same four |
+| `none` (base EqM, free field) | eqm_only |
+| `none` (label-aware) | `y` = one of 8 quantile bins of u through the canonical `LabelEmbedder`, trained with 0.1·EqM loss |
+
+The exact oracle energy E = −u is also evaluated.
+
+Landscapes for `none`:
+- Edge work W_e = −∫₀¹F·Δx dt, by 3-point Gauss–Legendre on the global union graph, which contains the empty board and is connected.
+- φ = argmin‖Dφ − W‖ (HodgeRank).
+- The label-aware arm uses F(·|most-solved bin).
+
+Disclosed departures from canonical EqM:
+- **`l2` readout:** it keeps canonical xavier init, because with a zero readout ∇_θ ½‖G‖² ≡ 0.
+- **Backbone and conditioning:** an MLP single-token backbone, as in the protein adapter.
+
+**Blinded tuning (`--tune`, seed 0).**
+- **Data:** an 80/20 train/validation split of the training boards (k ∈ [6, 10]). The evaluation pairs are never constructed in this mode.
+- **Grid:** steps {5k, 20k} × lr {1e-3, 3e-4} × width {128, 256}.
+- **Tuned objective per mode:** `direct`, `l2` and `dot` are tuned on supervised fits by validation Spearman(−E, u). Label-aware `none` is tuned by validation Spearman(predicted bin, u), where the predicted bin is argmin_y‖F(x|y)‖ (the class under which the board is closest to equilibrium).
+- **Selection:** the highest validation ρ. Ties go to fewer steps, then smaller width, then larger lr. A constant predictor ranks last.
+- **Application:** the selected configuration applies to every objective and seed of that mode. Unlabeled `none` uses the label-aware `none` configuration.
+- **No rescue:** there is no further tuning. A mode that fails is recorded as failed.
+
+**Endpoints.**
+- **Pairs.** 200 held-out ID anchors (k ∈ [6, 10]) and 200 shift anchors (k ∈ [3, 5]). Each anchor gets 10 partners from 1–6 random consistent edits.
+- **Primary endpoint.** The h-stratified (strata ≥ 20 pairs, weighted by pair count) partial Spearman ρ(d₁, d_C | |Δu|), with a 95% anchor-cluster bootstrap CI (1,000 reps). Within a stratum, edit distance is constant and label difference is partialled out, so both baselines score ≈ 0 by construction.
+- **Secondary endpoints:**
+  - unpartialled stratified ρ
+  - β sensitivity
+  - landscape-energy Spearman with u on the anchors
+  - the non-conservative fraction ‖W − Dφ‖/‖W‖ for every fit
+  - sign-flipped eqm_only landscapes (registered here, so not a post hoc reversal)
+
+**Criteria.**
+- **S1-V (instrument validity).** The oracle's ID partial ρ has a CI lower bound > 0. If this fails, stop: no landscape claim is interpretable.
+- **S1-G (fit gate).** For each supervised, combined and conditional fit: validation ρ ≥ 0.9, or ≥ 0.9 × the binning ceiling for the conditional arm. Fits that fail are reported but excluded from S1-D.
+- **S1-N (null).** Every shuffled-label fit has a partial-ρ CI containing 0. If one does not, report it and treat S1-D as unsupported.
+- **S1-D (decoupling, the thesis claim).** S1-D is supported among gated fits if either of these holds:
+  - **(a)** Two mode×objective groups have seed-mean validation ρ within 0.02 of each other, but their seed-mean ID partial ρ differ by more than the sum of their seed ranges (max − min).
+  - **(b)** For a gated group, the fraction of oracle partial ρ recovered falls by > 0.2 from ID to shift, while its anchor objective ρ falls by < 0.05.
+  
+  Otherwise, report the gated fits' fraction of oracle partial ρ as a descriptive result without a decoupling claim.
+- **Secondary readings (no gate).** Two comparisons are descriptive only:
+  - flipped versus unflipped eqm_only partial ρ
+  - `none` non-conservative fraction versus the energy-mode quadrature floor
+
+**Pilot disclosure.** Smoke runs on a 30-anchor pair set (one seed, 300–5,000 steps) were inspected during development. Four design choices were made after seeing them:
+- the label-partialled primary endpoint
+- the `l2` initialization
+- Gauss–Legendre quadrature
+- the nonnegative supervised target
+
+No full-scale pair outcome has been computed. No configuration is selected on pair outcomes. No refit or retuning is authorized after the full run.
+
+### §37 executed tuning outcome
+
+The blinded grid completed in 1,323 s (32 fits, seed 0; `experiments/sudoku/s1-tuning.json`, `s1-tuning.log`). Quantile ties left **3 solvedness classes** for the conditional arm, with a binning ceiling of 1.000. **No mode passed S1-G:**
+
+| Mode | Selected configuration (steps, lr, width) | Best validation ρ | Threshold |
+|---|---|---:|---:|
+| `direct` | 5,000, 3e-4, 256 | 0.521 | 0.90 |
+| `l2` | 20,000, 1e-3, 256 | 0.552 | 0.90 |
+| `dot` | 20,000, 1e-3, 256 | 0.552 | 0.90 |
+| `none`, conditional | 20,000, 3e-4, 256 | 0.317 | 0.90 |
+
+Three of the eight conditional configurations produced a constant bin predictor (ρ undefined); these ranked last as registered. Pilot training-set ρ was about 0.75 at 5,000 steps, and 20,000 steps did not raise validation ρ. So the limitation is generalization to unseen boards, not optimization. As registered, there is no rescue. The full run proceeds with the selected configurations. Every supervised, combined and conditional fit is expected to fail S1-G, which makes S1-D unevaluable in this run. S1-V, S1-N and the descriptive landscape results remain reportable. A design that passes the gate would need a new prospective section, for example more training boards (boards are free to generate) or a permutation-equivariant backbone. It must not be presented as a rescue of S1.
+
+### §37 executed outcome
+
+The full run completed: 42 fits, 3,939 pairs (union graph of 471,216 boards and 2,728,997 edges), about 2.2 h on CPU. Outputs are in `experiments/sudoku/`: `s1-results.npz`, `s1-run.log`, `s1-summary.csv` and `s1-figure.png`, all produced by `analyze.py` from saved evidence only.
+
+**S1-V: PASS.** Oracle partial ρ at β = 1 is 0.550 [0.491, 0.608] on ID and 0.346 [0.285, 0.397] on shift. It is stable across β ∈ {0.5, 1, 2, 4} (ID 0.516–0.550). The label-difference baseline scores 0.000 / 0.006, as constructed. The instrument detects completion-set structure beyond edit distance and per-board solvedness.
+
+**S1-G: FAIL for every gated fit**, as the tuning outcome predicted. Validation ρ is 0.46–0.55 for the energy modes and 0.32–0.36 for conditional `none`.
+
+**S1-N: FAIL.** Shuffled-label fits score small positive partial ρ of +0.04 to +0.09 on ID; 7 of 9 CIs exclude 0. On shift, `l2` scores +0.07 to +0.11 (3 of 3 exclude 0), and one `direct` fit excludes 0 at the boundary. The shuffled fits' anchor solvedness ρ is ≈ 0, so the residual signal does not come from ranking the endpoints. A post hoc reading, not tested: the architecture's prior on intermediate boards has a small aligned component. Per the registered rule, S1-D is unsupported. It was already unevaluable under S1-G.
+
+**S1-D: not evaluable.** No gated groups exist.
+
+**Registered secondary readings (descriptive):**
+- **Sign-flipped eqm_only landscapes are positive in every mode.** Seed-mean ID / shift:
+
+  | Mode | Flipped | Unflipped |
+  |---|---|---|
+  | `direct` | +0.34 / +0.35 | −0.29 / −0.21 |
+  | `l2` | +0.25 / +0.23 | −0.17 / −0.12 |
+  | `dot` | +0.32 / +0.21 | −0.24 / −0.07 |
+  | `none` | +0.33 / **+0.47** | −0.30 / −0.33 |
+
+  The unlabeled EqM energy encodes completion structure with a density orientation, opposite to solvedness. Flipped `none` exceeds the oracle on shift.
+- **Label-aware `none` keeps the unlabeled orientation.** With the field conditioned on the most-solved bin, the potential still anti-ranks the anchors (Spearman with u ≈ −0.57 on ID). Its landscape (−0.30 / −0.33) matches unlabeled `none`. The class channel did not reorient the potential.
+- **Curl check:** the non-conservative fraction is 9.1–10.5% for `none` (both arms) against 0.00–2.7% for the energy modes. The latter is pure quadrature error, so `none`'s field has a material non-gradient component.
+
+**Post hoc descriptive observation (not a registered test).** Seed means on the shift split:
+
+| Group | Validation ρ | Anchor solvedness ρ (shift) | Partial ρ (shift) |
+|---|---:|---:|---:|
+| `direct` supervised | 0.525 | 0.22 | 0.07 |
+| `l2` supervised | 0.542 | 0.70 | 0.34 |
+| `dot` supervised | 0.549 | 0.66 | 0.32 |
+
+At nearly equal validation ρ, `direct`'s landscape collapses on shift while `l2`'s and `dot`'s match the oracle. But `direct`'s own per-board objective on the shift anchors collapses with it. Across all groups, landscape quality tracks the energy's per-board quality on the evaluated region. This pattern is **coupling, not decoupling**, at sub-gate performance. It leaves the thesis claim untested; it does not refute it.
+
+**Consequences.**
+- S1 establishes the instrument and the two registered secondary findings, not the decoupling claim.
+- A follow-up must be a new prospective section. It needs:
+  - gated models (more boards, or a symmetry-respecting backbone)
+  - a null that is valid under the S1-N result, for example a clue-count-matched random-energy control
+  - S1-D(a)/(b) plus a mechanism test on path-intermediate boards
+- S1 itself has no rescue or refit.
+
+### §37 post hoc erratum: S1-G was unattainable for continuous (untied) predictions
+
+A dev-only diagnostic (no S1 code, evidence or pair set touched) trained each model to overfit 1,000 S1-distribution boards on the S1 supervised target. Every model reached near-zero training MSE (0.0000–0.0040 against target variance 1.0): the plain MLP, `direct` at width 128 and 512, `dot` and `l2`. Yet training Spearman ρ was 0.752 for all of them.
+
+**Tie assumption.** On S1's exact validation split (n = 3,996), u takes 6 distinct values and 75.7% of boards share u = log 288.
+- A predictor that reproduces the label ties exactly, including one that rounds to the label grid, has ρ = 1.
+- A monotone predictor with **untied** outputs, which is what continuous energies produce, has at most **ρ = 0.748** on this split. It is not a universal ceiling for the objective.
+
+As specified, S1-G was computed on raw continuous energies, so no untied predictor could pass it. Its failure is therefore uninformative about learnability.
+
+The diagnostic shows capacity to fit a 1,000-board sample. It does not establish that the S1 fits reached the same training accuracy, because their training MSE was not recorded. The pilot's training ρ ≈ 0.75 is consistent with a near-exact fit, but it does not demonstrate one. The selected S1 fits reach 0.70–0.74 of the untied ceiling on validation.
+
+Not changed by this erratum:
+- S1-V, S1-N and all landscape numbers.
+- S1-D, which stays unevaluated. A ceiling-normalized gate would be a post hoc redefinition, and the fit states were not saved.
+
+Successors must declare the gate on a value metric (R² or standardized MSE), or on Spearman with an explicit tie convention and its ceiling.
+
+## 38. Prospective S1b: free landscape baseline and objective–landscape dose–response (frozen 2026-11-18, before any S1b result)
+
+**Status: exploratory follow-up to §37.** It reuses S1's 3,939 evaluation pairs, so it is not a fresh test. Code is `experiments/sudoku/s1b.py`. It reads `s1-results.npz` and writes only `s1b-results.json`, `s1b.log` and `s1b-figure.png`. S1 code and evidence are unchanged.
+
+**Why.** S1-N failed: label-free fits still scored partial ρ > 0. Before landscape quality can be credited to the objective, the signal an energy gets without objective information must be measured on the same pairs. That is step 1. Step 2 then replaces the unattainable single gate with a dose–response over models whose fit spans a wide range.
+
+**Fixed instrument (as §37).**
+- β = 1 only.
+- The landscape score L_s(E) is the h-stratified partial Spearman ρ(d_β, d_C | label difference) on split s ∈ {ID, shift}.
+- Uncertainty uses a 95% anchor-cluster bootstrap with 1,000 replicates. The replicates are shared across energies, so differences are paired.
+- Reproducibility check: recomputing the oracle and an S1 shuffled fit from the stored distances must reproduce §37's values to 1e-9.
+
+**Step 1: controls with no objective information.**
+- **C-count:** E = −k, where k is the clue count (oriented like the oracle), and E = +k.
+- **C-init (untrained networks):**
+  - Kinds `direct`, `dot`, `l2` and the plain `mlp`, at widths 128 and 512, seeds 0–4.
+  - `none` at width 128, seeds 0–2, scored by its Hodge potential.
+  - Canonical init zeroes the `direct`/`dot`/`none` readouts, which gives a constant energy and a degenerate landscape. So every C-init network takes a xavier-uniform readout weight, as `l2` already did in S1. The adaLN modulation stays zero.
+- **C-shuffled:** the nine stored S1 shuffled-label fits.
+- **Free baseline:** FB_s = median of L_s over C-init. The null band is its 2.5–97.5 percentile range.
+- **Reported:** every control's L_s with its CI, and whether C-shuffled and C-count lie inside the band.
+
+**Step 2: dose–response.**
+- **Training data:** S1's sampler over k ∈ [4, 10], the R2 range from the dev diagnostic. Every evaluation-pair board (anchor or partner) is excluded exactly. Symmetry orbits cannot be excluded, because the pair boards hit 93/97 orbits at k = 4 and 228/241 at k = 5. The overlap is disclosed.
+- **Fits:**
+  - Sizes 4k, 16k and 64k (nested), kinds `mlp`, `direct` and `dot`, widths 128 and 512, seed 0.
+  - Supervised target as in S1, Adam lr 1e-3, batch 256, 10k steps.
+  - Checkpoints at steps 1k, 3k and 10k.
+  - Seed 1 is repeated for all 64k configurations (seed-variability reference).
+  - Shuffled-label 64k width-512 fits are included as within-study nulls.
+- **Objective score X_s:** R² of û = log 288 − E·sd_train against u on the distinct pair boards of split s. Secondary: rounded and untied Spearman.
+- **Landscape score:** Y_s = L_s − FB_s.
+- **D-1 (dose):** Spearman(X_s, Y_s) across the final checkpoints of the non-shuffled fits. All checkpoints are shown, but checkpoints of one run are not independent.
+- **D-2 (equal objective, different landscape):** take every pair of non-shuffled trained energies with |X_s − X′_s| ≤ 0.02. The paired-bootstrap z-test on ΔY is Holm-corrected at 0.05 over all such pairs on both splits. D-2 is supported only if a corrected-significant pair also has |ΔY| greater than the largest seed-0 versus seed-1 |ΔY| among the 64k configurations.
+
+**Interpretation, fixed in advance.**
+- If C-shuffled lies inside the C-init band, the S1-N failure is the architecture's prior, not leakage of label information.
+- If C-count reaches the band or above, part of L measures clue structure. A claim must then be stated relative to it.
+- If D-1 is strongly positive and D-2 is unsupported, the landscape is coupled to the objective in this regime, which is the §37 post hoc reading.
+- If D-2 is supported, the objective can be matched while the landscape is not.
+- None of these is a final held-out result.
+
+### §38 executed outcome (2026-11-18)
+
+**Run.** 27 fits (81 checkpoints) and 47 controls on S1's 3,939 pairs. It took about 6 h on CPU; part of that was host contention. The reproducibility asserts passed: oracle distances, and the oracle and shuffled partial ρ, match §37 exactly. Outputs: `experiments/sudoku/s1b-results.json`, `s1b.log`, `s1b-figure.png` (via `s1b_figure.py`).
+
+**Step 1: free baseline.**
+- **Untrained networks (43):** median L is +0.018 on ID and +0.038 on shift. The null band is −0.057 to +0.131 on ID and −0.082 to +0.165 on shift.
+  - Individual untrained networks reach +0.13/+0.19.
+  - `dot`, `none` and `mlp` produce the widest spread.
+- **S1 shuffled fits:** +0.04 to +0.09 on ID, all **inside the band**. Under the frozen reading, the S1-N failure is the architecture's random prior, not label leakage. The §37 null was too strict: a per-fit CI that excludes 0 is expected for a random energy.
+- **The 64k shuffled fits** also fall inside the band.
+- **Clue count:**
+  - E = −k scores **+0.296 on ID and +0.486 on shift**. That is above the band on both splits, and on shift it is **above the oracle (+0.346)**.
+  - E = +k is symmetric and negative.
+  - Part of L therefore measures "fewer clues means higher energy" structure: the join-route mechanism is available to any energy that decreases with k. Claims must be stated relative to C-count.
+  - On shift, the oracle is not the instrument's upper reference, so "landscape quality" on shift is not solvedness-specific.
+
+**Step 2: dose–response.**
+- **Range covered:** objective R² on the evaluation boards from 0.21 to 0.80 on ID and 0.40 to 0.87 on shift for the final checkpoints.
+- **D-1 (registered):** Spearman(X, Y) across the 24 final checkpoints is **0.91 on ID and 0.81 on shift**. Across all 72 checkpoints it is 0.89 and 0.54.
+- **ID: strong coupling.**
+  - L rises from about 0.23 to 0.39, crossing the clue-count level at R² ≈ 0.6.
+  - The best fits recover about 70% of the oracle (0.39 / 0.55).
+- **Shift: no solvedness-specific gradient.** Every trained energy sits between the oracle (0.35) and clue count (0.49).
+- **D-2 (registered rule): SUPPORTED, but confined to shift.**
+  - There were 561 equal-objective pairs (|ΔX| ≤ 0.02). 35 survive Holm correction and 33 of those also exceed the seed gap (0.035). The 25 strongest are all on shift.
+  - Typical effect: |ΔY| ≈ 0.07–0.085. The typical pattern is a 16k-board model versus a 64k-board or early-checkpoint model.
+  - Several significant pairs also have equal objective on the intermediate subgraph boards (ΔR² ≤ 0.001) and equal rounded Spearman (|Δ| ≤ 0.015). So the difference is not the objective measured on another board set.
+  - Because shift-split L is dominated by clue-count structure (previous point), the shift differences more plausibly reflect each energy's alignment with clue count than relational knowledge beyond the objective.
+
+**Reading.**
+1. The landscape signal an untrained network gets for free is about 0 on average but spreads ±0.1 per network. S1's null failure is explained.
+2. On ordinary boards, landscape quality is tightly coupled to objective quality, with no evidence of decoupling. This is the §37 post hoc reading, now shown prospectively across a 0.2–0.8 R² range.
+3. The registered decoupling criterion passes only on sparse boards, where the instrument is dominated by clue count. It is not evidence for the thesis claim as stated.
+
+**Required for any successor.**
+- Partial out a clue-count landscape, d_β under E = −k, alongside label difference. Alternatively, define the target as d_C residualized on that landscape.
+- Re-test D-1/D-2 on a fresh, untouched pair set.
+- Store distances, not only scores. S1b saved scores only, so the clue-count partial analysis cannot be done post hoc without recomputing about 2 h of geodesics.
+
+### §38 follow-up dev check (2026-11-19; S1 pairs, not a test)
+
+Partialling the clue-count landscape d_β(E = −k) out of the oracle's score, alongside label difference:
+- **ID:** 0.550 → **0.493** [0.424, 0.555]. The instrument measures solution-set structure beyond clue count on ordinary boards.
+- **Shift:** 0.346 → **−0.028** [−0.100, 0.042]. On sparse boards the S1 instrument measured clue count only. The §38 D-2 "support", which was confined to shift, is therefore uninterpretable.
+
+## 39. Prospective S2: clue-count-invariant landscape test on fresh pairs (frozen 2026-11-19, before any S2 pair is generated)
+
+**Design principle: remove the confound by construction, not by adjustment.** Restrict to pairs (a, b) with
+- equal clue count, |a| = |b| = k, and
+- a shared completion, J > 0, which means the join a ∪ b is consistent.
+
+Because 𝒦 is down-closed, every subset of a ∪ b is then consistent. So the pair subgraph is the complete Boolean lattice 2^U with U = a ∪ b and |U| = k + h/2. Its automorphisms (permutations of U) act transitively on the pairs of subsets with given |a|, |b| and |a ∩ b|.
+
+Hence, for any energy that depends only on clue count (E = f(|x|)), d_β(a, b) is a function of (k, h) alone. Within each (k, h) stratum it is constant and scores exactly 0. The code asserts both facts for every pair: the subgraph has 2^|U| nodes, and the E = −k distance is constant per stratum. This also removes the S1 mechanism by which any k-decreasing energy detected J > 0 (the existence of the join route), because J > 0 holds for every pair.
+
+The ground truth that remains is how large the intersection is, given that one exists, beyond each board's own solvedness (partialled).
+
+**Pairs (fresh).**
+- New RNG streams.
+- Anchors exclude every S1 pair board and every S2 training board.
+- ID: 300 anchors with k ∈ [6, 10]. Sparse: 300 anchors with k ∈ [3, 5].
+- Partners: up to 8 per anchor, each from r ∈ {1, 2, 3} swap moves. A swap move erases one clue and adds one consistent clue in a blank cell. A partner is accepted only if it differs from the anchor and J > 0.
+- Strata are (k, h), with at least 20 pairs each.
+
+**Endpoint (as §37, re-stratified).**
+- L = pair-weighted partial Spearman ρ(d_β, d_C | label difference) within (k, h) strata, at β = 1.
+- Uncertainty: a 1,000-replicate anchor-cluster bootstrap, with replicates shared across energies.
+- **Distances are stored.**
+
+**Models.**
+- Training: the §38 recipe (k ∈ [4, 10], supervised, Adam lr 1e-3, batch 256, 10k steps), with every S2 pair board excluded exactly.
+- Kinds `mlp`, `direct` and `dot` at width 512. Sizes 4k, 16k and 64k. **Seeds 0, 1 and 2.** Checkpoints at 1k, 3k and 10k.
+- Shuffled-label 64k fits, seed 0, one per kind.
+- Controls:
+  - untrained networks: `direct`, `dot`, `l2` and `mlp` at width 512, seeds 0–4, plus `none` (Hodge) at width 128, seeds 0–2
+  - E = ±k, which must give exactly 0
+
+**Criteria.**
+- **V (validity, ID):** the oracle's L CI lies above 0. If V fails, stop: the invariant instrument cannot see the target. Sparse V is reported.
+- **N:** the free baseline FB is the median L over untrained networks, and the null band is their 2.5–97.5% range. Shuffled fits are reported against the band.
+- **D-1 (coupling):** Spearman(X, L − FB) across the 27 final checkpoints, per split. X is R² on the split's pair boards.
+- **D-2 (decoupling; primary split ID):**
+  - Consider pairs of non-shuffled trained energies (any checkpoint) with |ΔX| ≤ 0.02 on that split **and** |ΔR²| ≤ 0.02 on the subgraph boards the paths traverse.
+  - Test with a paired-bootstrap z, Holm-corrected at 0.05 over all such pairs on both splits.
+  - D-2 is supported on a split only if some corrected-significant pair there also has |ΔL| greater than the largest seed range: the max over the 9 final configurations of max − min of L across the three seeds.
+
+**Interpretation, fixed in advance.**
+- V passes, D-1 is strongly positive and D-2 is unsupported on ID: the landscape is coupled to the objective. On this problem, a learned energy's relational geometry is as good as its per-board fit and no better.
+- D-2 supported on ID: an objective-matched decoupling exists.
+- Sparse results are secondary.
+
+### §39 executed outcome (2026-11-19)
+
+**Run.** 4,800 fresh pairs in 24 (k, h) strata, of which 23 have at least 20 pairs. The union graph has 1,131,409 boards. There were 27 trained fits (81 checkpoints), 3 shuffled fits and 25 controls; the run took 1.4 h. All §39 asserts passed:
+- every pair subgraph is the full Boolean lattice
+- E = ±k distances are constant within each stratum
+- clue-count L = 0 exactly
+
+Outputs: `experiments/sudoku/s2-results.json`, `s2-distances.npz`, `s2.log`, `s2-figure.png` (via `s2_figure.py`).
+
+**V.**
+- **ID: PASS.** Oracle L = 0.344 [0.271, 0.510]. With clue count removed by construction, the solvedness energy still recovers intersection size among compatible pairs.
+- **Sparse: FAIL, with the opposite sign.** Oracle L = −0.171 [−0.237, −0.105]. On sparse compatible pairs, the solvedness landscape *anti*-tracks completion overlap. Sparse results are not a test of the claim.
+
+**N.**
+- Untrained networks: median L is +0.009 on ID and +0.003 on sparse. The null band is −0.042 to +0.029 and −0.042 to +0.047, much tighter than under the S1 instrument.
+- Shuffled fits lie inside or near the band.
+
+**D-1 (coupling).**
+- **ID:** Spearman(X, L − FB) is **0.83** across the 27 final checkpoints (0.59 across all checkpoints).
+  - Objective R² on the pair boards ranges from −0.51 to 0.53. The landscape rises from about the null level to **0.12–0.13** at the best fits, with all nine 64k fits' CIs in [0.07, 0.16] and outside the band. That is **34–39% of the oracle**.
+  - All three kinds and all three seeds lie on one curve.
+- **Sparse:** −0.76. Better fits move toward the oracle's negative value, so landscapes still track the objective's implied geometry, even where that geometry is wrong for the relation.
+
+**D-2 (decoupling): NOT SUPPORTED on either split.**
+- 206 doubly matched pairs: equal objective on the pair boards **and** on the traversed boards.
+- None survives Holm correction. The smallest p is 0.0011.
+- The seed range is 0.033 (ID) and 0.031 (sparse).
+
+**Conclusion (pre-registered reading).**
+- On ordinary boards, a learned energy's landscape is coupled to its per-board fit. With the clue-count confound removed by construction, trained energies recover a real but partial share of the relational structure the objective implies, in proportion to fit.
+- No objective-matched model shows a different landscape.
+- The objective's own geometry is the ceiling, and on sparse boards that geometry points the wrong way.
+- Within this regime, the thesis claim (a landscape that captures relations beyond objective prediction) is not supported.
+- The open question, not tested here: do models with a stronger rule-learning inductive bias lie **above** this fit–landscape curve? Only that would show relational structure beyond the objective.
