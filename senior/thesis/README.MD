@@ -6,11 +6,19 @@ This is a repo where I will collect all of my resoureces and notes that I will u
 
 - [Experimental reassessment and specification](<documentation/Informed Thesis Plan/experimental-specification.md>): target audit, bounded controlled comparisons, biological-objective recommendation, and protected-evaluation gates. Protein training remains paused.
 
-## Current status — November 19
+## Current status — November 22
 
 All earlier Scalar EqM experiments (the Poelwijk protein pilot, controlled-field studies C1–C3, and Sudoku S1–S2) used an adapter with **no SiT transformer blocks**: an MLP backbone carrying the EqM head and loss. That adapter and every experiment built on it were removed. Their code, results and full write-ups are recoverable at commit `c0ce5a9`; one-line findings remain in the [specification](<documentation/Informed Thesis Plan/experimental-specification.md>) under "Superseded sections".
 
-Current work is a faithful port of canonical EqM (SiT backbone, upstream training recipe) to 4×4 Sudoku: [experiments/sudoku](experiments/sudoku/README.md), specification §40.
+**S3 (Nov 20) and S4 (Nov 22): faithful canonical EqM on 4×4 Sudoku** ([experiments/sudoku](experiments/sudoku/README.md), spec §40–§41).
+- **S4** used canonical EqM-S, 200k steps on A100s.
+- **Supervised energies** reach R² ≈ 1, and their landscapes are exactly what the objective fit predicts.
+- **Label-free scalar EqM** learns the training density. Within a clue count, density is a function of solvedness, so its landscape inherits completion-set geometry.
+- **Flow Matching's landscape** is at chance.
+- **No arm shows relational structure beyond a per-board quantity.**
+- **S5 (Nov 25, spec §42): solving.** Label-free `dot`/`direct` energies guide greedy completion with near-perfect in-range ranking (AUROC ≈ 1). `direct` solves 100% at size M but 7% at S, while `dot` solves 88–100%. The verdict is a tie with a size interaction, and no advantage for `direct`. The supervised energy solves 0%.
+
+**P1 (Nov 27): Poelwijk pilot, evolvability on a measured landscape** ([experiments/poelwijk](experiments/poelwijk/README.md), spec §43). Phase 1 built an exact adaptive-walk evolvability metric on held-out subcubes, with a noisy-oracle curve. The gate passed: the replicate sits on the curve, and the additive baseline inverts the ranking. EqM models (Phase 2) are next.
 
 ## Code and data
 

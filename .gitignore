@@ -24,3 +24,4 @@ venv/
 *.rdx
 .RDataTmp
 __pycache__/
+senior/thesis/experiments/sudoku/fit-states.pt

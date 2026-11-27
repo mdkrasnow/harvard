@@ -1,7 +1,7 @@
 # Scalar EqM: experimental reassessment and specification
 
 
-> **Status — November 19, 2026.** The Scalar EqM adapter used for all prior protein and Sudoku experiments (`models/scalar_eqm.py`) had **no SiT transformer blocks**: one token through a two-layer MLP, with only the canonical head, conditioning and loss. Those experiments are therefore results about an MLP backbone with the EqM objective, not about EqM as published. The adapter and every experiment that depended on it were removed. The affected sections below are stubs; their full text, code and data are at commit `c0ce5a9`. The design and theory sections (Recommendation, §1, §3, §4 and §8) are unaffected and retained. Current work: §40.
+> **Status — November 19, 2026.** The Scalar EqM adapter used for all prior protein and Sudoku experiments (`models/scalar_eqm.py`) had **no SiT transformer blocks**: one token through a two-layer MLP, with only the canonical head, conditioning and loss. Those experiments are therefore results about an MLP backbone with the EqM objective, not about EqM as published. The adapter and every experiment that depended on it were removed. The affected sections below are stubs; their full text, code and data are at commit `c0ce5a9`. The design and theory sections (Recommendation, §1, §3, §4 and §8) are unaffected and retained. Current work: §40 (S3, complete), §41 (S4, canonical-scale EqM on GPU, complete 2026-11-22) and §42 (S5, solving with the S4 energies, complete 2026-11-25).
 
 ## Recommendation
 
@@ -296,3 +296,614 @@ The 27 final S2 points are retained as the **reference curve for §40**. Columns
 | mlp/n64000/s2 | 0.517 | 0.124 | 0.820 | -0.061 | 0.745 |
 | direct/n64000/s2 | 0.467 | 0.130 | 0.763 | -0.092 | 0.721 |
 | dot/n64000/s2 | 0.510 | 0.129 | 0.802 | -0.087 | 0.735 |
+
+## 40. Prospective S3: faithful canonical EqM on 4×4 Sudoku (frozen 2026-11-19, before any Phase 3 result)
+
+**Why.** Every earlier EqM result used an adapter with no SiT blocks (see the status note at the top). S3 ports canonical EqM faithfully and asks two questions:
+1. Does the real backbone fit the per-board objective better than the MLP?
+2. If so, where do its landscapes fall relative to the S2 fit-to-landscape curve (§39 table)?
+
+Code: `models/eqm.py`, plus `experiments/sudoku/{sudoku.py, landscape.py, fit.py, landscape_test.py, figures.py}`.
+
+**Faithful port (verified by asserts before any fit).**
+- `models/eqm.py` imports canonical `models.py` and `transport/` unmodified from the hash-verified archive.
+- Self-check:
+  - EqM-S/2 has 32,963,360 parameters and B/2 has 130,512,416 (paper: 33M, 130M)
+  - a 5×4×4 board at `patch_size=1` gives 16 cell tokens
+  - `unpatchify` inverts patchify
+  - the `direct` field equals −∇E
+  - `dot` and `l2` energies match their formulas
+  - timm's explicit attention equals its fused kernel. The explicit path is required: energy-mode training needs a double backward through attention, which the fused CPU kernel lacks.
+- `landscape.py` reproduces S2's stored oracle distances and its L = 0.3435 exactly, with clue count scoring 0.
+- Pinned dependencies: timm 1.0.15 and torchdiffeq 0.2.5.
+
+**Model and recipe.**
+- Model: `EqM(input_size=4, patch_size=1, in_channels=5, hidden_size=w, depth=d, num_heads=w/32, class_dropout_prob=0.1, learn_sigma=True, uncond=True, ebm=mode)`. Inputs are one-hot digits standardized per channel on the training pool, the analog of the 0.18215 latent scaling.
+- Recipe from upstream `train.py`:
+  - AdamW, weight decay 0, default betas, no clipping, batch 256
+  - EMA initialized as a copy; decay 0.999, since fewer than 50k steps
+  - `create_transport()` defaults: Linear path, velocity target × c(γ)
+- Flow Matching: the same SiT with `uncond=False` and target uᵗ without c(γ).
+- MLP baseline: 80 → 512 → 512 → 1, SiLU, as in S2.
+- The **SiT-regressor control is identical by construction to `direct`/supervised** (same backbone, the canonical scalar readout, the regression loss only), so it isn't trained separately.
+- Supervised target: E\* = (log 288 − u)/sd_u. `combined` = supervised + 0.1·EqM, the thesis's Scalar EqM objective.
+- Conditional base EqM: 8 quantile bins of u (merged on ties) through `y`. Its prediction is the class whose field is closest to equilibrium.
+
+**Data (dev-diagnostic protocol).**
+- Orbit-disjoint pools from `sudoku.pools`. The dev sets are R1-dev (k 6–10, 839 orbits), R2-dev (k 4–10, 879) and sparse-dev (k 3–5, 85).
+- The training pool has k 4–10, nested 16k and 64k prefixes, with **every S2 pair board excluded**.
+
+**Forced deviations (Phase 2 benchmark).**
+- MPS is not bit-reproducible across identical runs, so all evidence runs on CPU.
+- These small attention blocks are overhead-bound: one thread is faster than eight. So fits run as 7 parallel single-thread workers.
+- Measured seconds per step, single-thread, 7 workers running at once:
+
+  | Objective | d2 w128 | d4 w128 | d4 w256 |
+  |---|---:|---:|---:|
+  | supervised | 1.1 | 1.4 | 5.6 |
+  | combined | 3.8 | 9.0 | 30 |
+
+- The 12-hour budget is about 300k worker-seconds. Hence:
+  - (i) depth 6 dropped
+  - (ii) **width 256 dropped for all modes**, beyond the registered drop order, because a single d4 w256 `combined` fit costs about 300k worker-seconds per 10k steps
+  - (iii) **steps fixed at 5,000** (the paper trains for about 400k)
+  - (iv) depth 4 for supervised arms only. The grid below totals about 230k worker-seconds, about 9 h of wall-clock time on 7 workers.
+- These deviations bound S3: a failed gate is a statement about this compute regime, not about EqM at scale. Learning curves are recorded at 1k/2.5k/5k steps to show whether fits are still improving.
+
+**lr.** Locked before the sweep: `direct`/supervised d2 w128, 64k boards, 2k steps, lr ∈ {1e-4 (canonical), 3e-4}. Choose by final EMA R1-dev R²; ties go to 1e-4.
+
+**Phase 3 grid (seed 0 unless noted).**
+- `direct`, `dot` and `l2` × {supervised, combined} at d2 w128, 16k and 64k boards
+- `direct`/supervised at d4 w128, 64k boards, **seeds 0 and 1** (the largest configuration). Depth-4 `combined` is dropped: about 9 s/step × 5k steps is about 12.5 h for that single job, beyond the wall-clock budget.
+- Label-free arms at d2 w128, 64k boards: `direct`, `dot` and `l2` eqm_only; `none` eqm_only and conditional; Flow Matching
+- MLP: supervised, 16k and 64k boards, under both the transformers' recipe and its own S2 recipe (lr 1e-3, 10k steps). **The gate uses the stronger MLP**, so the baseline is not handicapped by a recipe tuned for transformers.
+
+**Reported:** dev R², RMSE by clue count and solution class, untied and rounded Spearman with ceilings, training R², EMA vs raw at every checkpoint, and dev R² against parameter count.
+
+**Gate (registered; amended 2026-11-19 before any Phase 3 result).** The best SiT-EqM (EMA, final step) beats the MLP on R1-dev R² by ≥ 0.05, and by more than its seed range (`direct`/supervised d4 w128, seeds 0/1). The gate applies **only to Phase 4b**, the supervised "above the curve" test. Phase 4a runs regardless. Rationale: `notes/landscape-geometry-literature.md`. The label-free test does not depend on objective fit, and it is the comparison Béthune et al. (NeurIPS 2025) leave open for denoising-trained energies.
+
+**§40 amendment after the Phase 2 lr check (2026-11-19, before any Phase 3 result).**
+- **lr locked at 3e-4** by the registered rule. Final EMA R1-dev R² was 0.260 against 0.032 for 1e-4; raw weights gave 0.447 against 0.307. Results: `fit-lrcheck.json`.
+- **Gate and Phase 4 use raw weights for every model (MLP included); EMA is reported descriptively.**
+  - EMA R² swung to −0.78 at 1.5k steps while the raw weights improved steadily.
+  - Upstream's decay of 0.9999 averages over about 0.25% of a 400k-step run. At 5–8k steps, decay 0.999 averages over 12–20% of training, including the zero-initialized head's fast initial movement.
+  - Scaling the window to the upstream fraction gives decay ≈ 0.92, which is close to raw.
+- **Workers: 3, not 7.** Seven single-thread workers contend for memory bandwidth (1.1 s against 0.24 s per supervised d2 step), which lowers total throughput.
+- **Steps raised to 8,000**, with checkpoints at 1k, 2.5k, 5k and 8k; the registered 5k checkpoint is kept. The grid is now about 9–10 h of wall-clock time on 3 workers, within the 12-h cap. The fits were still improving steeply at 2k steps.
+
+**Phase 4a: label-free landscapes (runs regardless of the gate).**
+- **Arms:** `direct`, `dot` and `l2` eqm_only; `none` eqm_only (base EqM); Flow Matching. All at d2 w128, 64k boards, final EMA. Scored on the S2 pairs (from commit `c0ce5a9`, so reused and disclosed) with the clue-count-invariant instrument at β = 1.
+- **Energies:**
+  - `direct`, `dot` and `l2`: their own energy.
+  - `none`: the Hodge potential of its field on the S2 union graph, using 3-point Gauss–Legendre edge work, reported with its non-conservative fraction. Geodesic claims are restricted to the conservative energies (`direct`, `dot`, `l2`).
+  - Flow Matching: the Hodge potential of its velocity field at t = 0.9, near the data end. A single t is a stated limitation.
+- **Reported per arm:** L and its sign-flipped L (both registered), each with a CI. Comparisons: EqM vs Flow Matching, and each against the untrained-network null band.
+- **Reference row, no training:** the sampler-density energy E = −log p_sampler (defined below), scored on the same instrument.
+- **Premise check (registered).**
+  - The training sampler's board law is p(b) = (1/7)·|S(b)|/(288·C(16, |b|)) for 4 ≤ |b| ≤ 10. That is the S1 sampler before deduplication and orbit splitting; deduplication flattens the realized pool within each k, monotonically in p.
+  - For each label-free energy (the potential for `none` and FM), report Spearman(−E, log p) on union-graph boards with 4 ≤ |b| ≤ 10: pooled, and as the board-weighted mean within clue count.
+  - **Within a clue count, log p = log|S(b)| + const = −u + const.** So a density-aligned energy is the *flipped* solvedness oracle on S2's clue-matched strata, and its predicted L is negative on ID (oracle L = +0.344).
+  - Readings:
+    - Strong positive Spearman: Béthune's density reading carries over to EqM's energy.
+    - Weak or no Spearman: the label-free landscape means something else (for example, distance to looking like real data), and the write-up must say so.
+
+**Phase 4b: supervised "above the curve" (only if the gate passes).**
+- Score the supervised and combined models with the same instrument.
+- **Primary:** each model's residual L − f(R²_ID), where f is the isotonic fit to the 27 S2 points. Use a paired anchor-bootstrap CI and Holm correction across models. "Above the curve" means the CI lies above 0 **and** the residual exceeds the S2 seed range (0.033).
+- If a model lands above the curve, it must be confirmed on fresh pairs (S3b) before any claim.
+
+**S3b registration (2026-11-20, after Phase 4 on the S2 pairs, before any fresh-pair result).**
+- **Trigger.** On the S2 pairs, `direct`/supervised d4 w128 seed 0 met "above" (residual +0.062, CI [+0.015, +0.089], Holm-significant). Seed 1 had residual +0.059 with CI [+0.009, +0.090] but missed Holm (p = 0.0041 against a threshold of 0.0033).
+- **Caveat known before S3b.** Both d4 fits have ID R² ≈ 0.66–0.67, beyond the largest S2 reference R² (0.534). The isotonic curve is clipped flat there, so the residual partly rests on extrapolating a plateau. The S2 points flatten over R² 0.46–0.53 (L 0.116–0.132), so a plateau is plausible but not proven.
+- **Fresh pairs.**
+  - S2's construction exactly: 300 anchors × 8 partners per split, 1–3 clue-count-preserving swaps, equal k, J > 0, ID k 6–10, shift k 3–5.
+  - New seed 20261120.
+  - Endpoints exclude every S2 pair board and every training-pool board. Excluding training boards is stricter than S2 and removes any memorization route.
+- **Scored:**
+  - every supervised and combined fit (raw weights)
+  - the oracle
+  - the sampler-density row
+  - the untrained null band
+- **Confirmation family:** the two d4 seeds, Holm-corrected over the two.
+- **Confirmed if both hold for a seed:**
+  - (i) the residual against the S2 isotonic curve, with R² recomputed on the fresh ID boards, has its anchor-bootstrap CI above 0
+  - (ii) the residual exceeds 0.033
+  
+  The claim is made only if both seeds are confirmed.
+- **Descriptive:**
+  - residuals for every other fit, a check that the S2 curve transfers to fresh pairs (the S2-like MLPs should sit near 0)
+  - L / L_oracle on the fresh pairs
+  - paired ΔL of d4 against the depth-2 `direct`/supervised fit at 64k boards, the same architecture family
+
+### §40 outcome (2026-11-20)
+
+**Bottom line.**
+- Faithful SiT-backbone EqM fits the per-board objective clearly better than the MLP.
+- Its landscape improves in proportion to that fit: it moves *along* the S2 fit-to-landscape curve, not above it. On S2 pairs, the one model above the curve did not replicate on fresh pairs.
+- Label-free EqM energies carry almost no completion-set geometry, and they are only weakly aligned with the sampler's density within a clue count.
+- **No decoupling of landscape from objective was found in this compute regime.**
+
+**Phase 3: fit.** R1-dev R² on raw weights at the final step; 64k training boards unless noted. Results: `fit-results.json`, `fit-figure.png`.
+
+| Model | Params | R1-dev | R2-dev | sparse | train | RMSE R1 | rounded ρ (ceiling 0.748 untied) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `direct` supervised d4, seed 1 | 1.27M | **0.720** | 0.809 | 0.794 | 0.943 | 0.187 | 0.785 |
+| `direct` supervised d4, seed 0 | 1.27M | 0.706 | 0.798 | 0.785 | 0.959 | — | 0.781 |
+| `direct` supervised d2 (= SiT-regressor) | 0.68M | 0.672 | 0.781 | 0.763 | 0.886 | 0.202 | 0.764 |
+| `dot` supervised d2 | 0.68M | 0.653 | 0.789 | 0.786 | 0.915 | 0.208 | 0.736 |
+| MLP, S2 recipe (lr 1e-3, 10k steps) | 0.30M | 0.580 | 0.752 | 0.738 | 0.979 | 0.229 | 0.725 |
+| `dot` combined d2 | 0.68M | 0.542 | 0.747 | 0.744 | 0.789 | 0.239 | 0.612 |
+| MLP, matched recipe (lr 3e-4, 8k steps) | 0.30M | 0.507 | 0.734 | 0.768 | 0.825 | 0.248 | 0.607 |
+| `direct` combined d2 | 0.68M | 0.475 | 0.731 | 0.749 | 0.760 | — | 0.542 |
+| `l2` supervised d2 | 0.68M | 0.293 | 0.642 | 0.659 | 0.658 | 0.297 | 0.381 |
+| `l2` combined d2 | 0.68M | 0.216 | 0.593 | 0.428 | 0.614 | — | 0.321 |
+
+- **Gate passed.** The best EqM scored 0.720 against 0.580 for the stronger MLP, a margin of 0.140 (≥ 0.05). The d4 seed range was 0.014. Under the originally registered EMA rule the gate also passes (0.751 against 0.602).
+- **Backbone and depth.** At depth 2 the SiT beats the MLP by 0.07–0.09 R², and depth 4 adds another 0.03–0.05. R² rises monotonically with parameter count among the `direct` fits.
+- **Errors by clue count and class.** The SiT gains concentrate on boards with many completions: in classes 5–8, RMSE is 0.14–0.17 for `direct`, against 0.32 for the MLP. RMSE falls monotonically with clue count for every model.
+- **The EqM term costs fit at 64k boards.** `combined` against `supervised`: −0.11 for `dot`, −0.20 for `direct`. At 16k boards, where every model overfits (train R² ≈ 0.99), `dot` combined beats `dot` supervised (0.461 against 0.387).
+- **`l2` underperforms throughout**, consistent with the stationary point of its zero-readout head. Its training R² is about 0.66.
+- **Not converged.** `dot` and `direct` were still rising at 8k steps; upstream trains for about 400k.
+- **No objective R² for the label-free arms.** `eqm_only` energies have an arbitrary scale and orientation. `none` and FM define no energy.
+- **EMA at decay 0.999** tracks raw weights by 8k steps for `dot` and `direct`, and is still unstable for `l2`.
+
+**Phase 4a: label-free landscapes** (S2 pairs, ID split; untrained null band [−0.020, +0.022]; oracle +0.344). Results: `landscape-results.json`, `landscape-figure.png`.
+
+| Arm | L | L flipped | premise ρ pooled / within-k | non-conservative fraction |
+|---|---:|---:|---:|---:|
+| `direct` eqm_only | −0.023 | +0.050 | −0.83 / +0.14 | — |
+| `dot` eqm_only | −0.026 | +0.053 | −0.83 / +0.18 | — |
+| `l2` eqm_only | −0.034 | +0.066 | −0.83 / +0.22 | — |
+| `none` eqm_only (Hodge) | −0.037 | +0.079 | −0.83 / +0.23 | 0.068 |
+| Flow Matching, t = 0.9 (Hodge) | +0.031 | −0.040 | −0.82 / −0.18 | 0.067 |
+| sampler density −log p | −0.325 | — | +1 / +1 | — |
+
+- Every label-free arm is within about 0.08 of the null band. The best flipped arm reaches about 23% of the oracle. The raw orientation tilts slightly toward the density-aligned (negative) side, as the premise predicts, but only weakly.
+- **Premise check, weak reading.** Within clue count, Spearman(−E, log p) is only +0.14 to +0.23 for EqM. The pooled value of −0.83 is driven by clue count. So Béthune's density reading carries over only faintly. Whatever the label-free landscape encodes, it is mostly neither density nor completion geometry.
+- **EqM against FM.** The paired differences are about 0.06 in magnitude: EqM sits below FM on ID and above it on shift. The smallest p is 0.0067, and none survives Holm across the 8 tests.
+- **Curl.** `none` and FM fields are about 7% non-conservative on the union graph.
+
+**Phase 4b and S3b: supervised energies against the S2 curve.**
+- **S2 pairs.**
+  - `direct` supervised d4, seed 0, met "above": residual +0.062, CI [+0.015, +0.089], Holm p = 0.0011.
+  - Seed 1 had residual +0.059 but missed Holm.
+  - Every other fit lay on the curve.
+  - Both d4 fits had R² beyond the largest S2 reference R² (0.534), where the curve is extrapolated flat.
+- **S3b, fresh pairs** (seed 20261120; endpoints disjoint from S2 pairs and from the training pool; oracle L = 0.547). Results: `landscape-confirm.json`.
+  - **Not confirmed.**
+    - d4 seed 0: residual −0.002 [−0.044, +0.027], p = 0.92.
+    - d4 seed 1: residual −0.001 [−0.044, +0.027], p = 0.95.
+  - **The S2 curve transfers.** All 16 supervised and combined fits, the MLPs included, have residuals in [−0.025, +0.013], except `dot` combined at 16k (−0.049).
+  - **Depth 4 against depth 2.** d4 beats d2 `direct` by ΔL = +0.027 (paired p ≤ 0.003), with ΔR² ≈ +0.09–0.13 on the same boards. The gain is in line with the curve's slope.
+  - **L / L_oracle** ranges from 0.11 to 0.24.
+
+**Faithfulness: every deviation from canonical EqM.**
+
+| Item | Canonical (raywang4/EqM) | S3 | Why |
+|---|---|---|---|
+| Model code | `models.py`, `transport/` | Unmodified, imported from the hash-verified archive (`45b9556`, which adds `direct`) | — |
+| Input | 32×32×4 VAE latents, scaled 0.18215 | 5×4×4 one-hot, standardized per channel | Board representation |
+| Patch size / tokens | 2 / 256 | 1 / 16 cells | One token per cell |
+| Size | S/2 to XL/2 (33M–675M) | width 128, depth 2/4 (0.68M/1.27M) | CPU budget. Width 256 and depth 6 dropped (§40) |
+| Training length | ~400k steps | 8k steps (the S2-recipe MLP: 10k) | 12-h CPU budget. Fits not converged |
+| lr | 1e-4 | 3e-4 | Registered lr check |
+| EMA | 0.9999, used for evaluation | 0.999; **raw weights** for the gate and Phase 4 | Window too long for 8k steps (amendment) |
+| Attention kernel | fused SDPA | explicit softmax(QKᵀ/√d)V | Double backward on CPU. Equivalence asserted |
+| Hardware | GPU, multi-node | CPU, 3 single-thread workers | MPS not deterministic |
+| `l2` readout init | zero | xavier | Zero is a stationary point of `l2` |
+| Conditioning | class labels | uncond (y = 0). The conditional arm uses 8 quantile bins of u | No classes in Sudoku |
+| Flow Matching readout | sampler at all t | velocity field at t = 0.9 only, via Hodge potential | Single-t limitation |
+| SiT-regressor | — | identical to `direct`/supervised | By construction |
+| Batch, optimizer, transport | AdamW wd 0, batch 256, Linear path, c(γ) | same | — |
+
+**Disclosures.**
+- The `fit-states.pt` key omits lr, so the two MLP recipes at each size share a key. The stored MLP states are the S2-recipe fits, the ones the gate and Phase 4 use; the log confirms they finished last. The matched-recipe MLP metrics are intact in `fit-results.json`, and their weights were not kept (each is a 30-s deterministic refit).
+- Phase 4a used raw weights, not "final EMA" as first written, per the amendment.
+
+## 41. Prospective S4: canonical-scale EqM on GPU (registered 2026-11-20, before any GPU result)
+
+**Why.** Every S3 null is bounded by its compute: about 1M parameters and 8k steps, about 2% of upstream's training length. S4 reruns the decisive arms at the canonical EqM-S scale and length on FASRC A100s. It asks:
+- **(a)** Does the label-free landscape L rise as generative quality rises with scale and training?
+- **(b)** Do supervised landscapes move above the fit-to-landscape curve at scale?
+
+**Arms (`fit.S4_GRID`, 20 runs).**
+- Label-free:
+  - `dot` eqm_only
+  - `direct` eqm_only
+  - `none` eqm_only (base EqM)
+  - Flow Matching
+- Supervised: `direct`, the curve check and SiT-regressor.
+- Sizes:
+  - **S**: canonical EqM-S, width 384, depth 12, 6 heads of 64.
+  - **M**: width 256, depth 6, 4 heads.
+- Seeds 0 and 1 for both sizes.
+- Everything else is as in S3: patch size 1, 16 cell tokens, one-hot standardized per channel, `uncond`, class dropout 0.1, `learn_sigma`, and the l2-free arm set.
+
+**Recipe: fully canonical.**
+- AdamW at lr 1e-4, weight decay 0, batch 256, no clipping.
+- EMA 0.9999, initialized as a copy.
+- `create_transport()` defaults.
+- 200k steps, evaluated at 5k, 10k, 25k, 50k, 100k and 200k.
+- **EMA weights are primary from 50k steps on.** Before that, and throughout, raw weights are reported.
+- **Sampler:** upstream `sample_gd.py` GD, 250 steps at step size 0.003 (the paper's B/2 value). Flow Matching uses Euler with 250 steps over t from 0 to 1. Decoding is argmax over the 5 channels per cell.
+
+**Data (`fit.s4_prepare`, deterministic).**
+- The dev sets are exactly S3's.
+- The training pool is 4,000,000 i.i.d. S1-sampler draws with k from 4 to 10, seed 41001, and is **not deduplicated**, so it keeps the sampler law.
+- The pool is conditioned on two exclusions:
+  - every board must lie outside every orbit of the dev boards;
+  - no board may be an endpoint of any S2 or S3b pair.
+- 200k × 256 steps is about 13 passes over the pool.
+- Standardization and sd_u are computed on this pool.
+
+**Generative quality,** for label-free arms at every evaluation, on 4,096 samples:
+- the valid fraction (at least one completion);
+- the total-variation distance between the sampled clue counts and the sampler's uniform law on k = 4–10;
+- the fraction of samples that copy a training board;
+- the within-k density ρ (§40 premise check).
+
+The baseline is the S3 label-free fits (`samples-baseline.json`).
+
+**Landscape.**
+- **Instrument:** the §40 instrument, unchanged, scored on both the S2 pairs and the S3b fresh pairs.
+- **What each arm contributes:**
+  - `dot` and `direct`: their energy on the union graph.
+  - `none` and Flow Matching: the HodgeRank potential of their edge work (FM at t = 0.9), reported with the non-conservative fraction.
+- **Bootstrap:** 1,000 anchor-cluster replicates at the final step, 200 at interim steps. Interim results are descriptive only.
+
+**Reference curves for (b).**
+1. The S2 curve: the isotonic fit to §39's 27 points, as in §40.
+2. **New: the noisy-oracle curve (`landscape.noisy_oracle`).**
+   - E = −u + σ·sd(u)·ε, with ε i.i.d. N(0, 1) per board.
+   - σ ∈ {0, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5}, 3 noise seeds, isotonic fit of L_id on R²_id.
+   - It is computed separately on each pair set.
+   - It is the exact null for "landscape explained by fit with unstructured errors". It covers every R², which fixes S3's flat-extrapolation problem.
+
+**Primary test (b).**
+- For each supervised run at its final step (EMA), take the residual of L_id against each curve, with a paired anchor-bootstrap CI, Holm-corrected across the supervised runs.
+- **"Above"** requires both of these, on both curves, on the S3b pairs:
+  - the CI lies entirely above 0;
+  - the residual exceeds 0.033.
+- Any "above" result must be confirmed on new fresh pairs (S4c: S2's construction, seed 20261121, endpoints disjoint from S2, S3b and the S4 pool) before any claim.
+
+**Primary test (a), label-free.**
+- Track L_id and flipped L_id against generative quality across checkpoints and sizes, per arm. Report Spearman correlations over all checkpoints (descriptive), plus the final-step L against the untrained null band from §40.
+- **EqM vs Flow Matching:** a paired bootstrap at the final step, Holm-corrected across arms and splits.
+
+**Readings fixed in advance.**
+- **Positive:** L rises with generative quality, and at the final step it clears the null band with a CI excluding 0.
+- **Clean negative:** generative quality is good (valid fraction ≥ 0.9, TV ≤ 0.1) but L stays within ±0.05 of the null band.
+- **Strong claim:** a supervised run is above both curves and confirmed on S4c.
+- **Inconclusive:** generative quality stays poor (valid fraction < 0.9), and this is reported as such.
+
+**Compute and engineering.**
+- **Partitions:** `gpu_test` for smoke runs; `gpu_requeue` with a pinned full A100 80GB for production. At most 8 A100s concurrently, at most 600 GPU-hours, outputs on netscratch capped at 50 GB.
+- **Preemption:**
+  - atomic checkpoints every 10 minutes and on SIGTERM or SIGUSR1, holding model, EMA, optimizer, step, every RNG state and the sampler position;
+  - resume from the run's own newest valid checkpoint, chosen by mtime;
+  - deterministic CUDA (`use_deterministic_algorithms`, cuBLAS workspace config);
+  - run directories named by run, not by job ID.
+- **Gates before launch:**
+  1. Canonical asserts still pass.
+  2. Kill-and-resume equivalence: bit-identical model, EMA and optimizer, on CPU and on GPU.
+  3. Dump scoring reproduces stored S3 L exactly.
+  4. A GPU smoke run, including a forced `scontrol requeue`.
+  5. A benchmark that freezes the grid.
+- **Budget-cut order:**
+  1. the second seed of M;
+  2. M entirely;
+  3. the final step reduced to 100k.
+
+**Phase A baseline (2026-11-20, CPU, before any GPU result; `samples-baseline.json`).** The S3 label-free fits (d2 w128, 8k steps) are poor generative models.
+- Valid fraction, raw / EMA:
+
+  | Arm | raw | EMA |
+  |---|---:|---:|
+  | `l2` | 0.49 | 0.40 |
+  | `dot` | 0.42 | 0.36 |
+  | `none` | 0.37 | 0.31 |
+  | `direct` | 0.35 | 0.31 |
+  | Flow Matching | 0.28 | 0.22 |
+
+- Clue-count TV: 0.14–0.21. The sampler itself scores 1.00 valid and TV 0.013.
+- Training copies: ≤ 0.8%.
+- **Under the readings above, the S3 label-free null is therefore *inconclusive* (valid < 0.9), not a negative.** That is the case S4 exists to resolve.
+
+**§41 gates and grid freeze (2026-11-20, before launch; no S4 result yet).**
+- **Gate 1 (CPU) passed.**
+  - The canonical asserts pass.
+  - Kill-and-resume is bit-identical (model, EMA, optimizer) for `dot`, supervised `direct` and FM.
+  - The dump-scoring path reproduces the stored S3 L, flipped L, CI and premise check exactly.
+  - The refactored `edge_work` is identical to the S3 code.
+- **Gate 2 (GPU) passed.**
+  - The environment uses torch 2.6.0+cu124 on an A100 with driver 610.
+  - Kill-and-resume is bit-identical on CUDA under deterministic kernels.
+  - A forced `scontrol requeue` mid-eval auto-resumed on another node at the step-150 checkpoint, after Slurm's ~3-minute BeginTime delay.
+  - The supervised smoke run ran end to end.
+- **Engineering amendments made during gate 2:**
+  1. **TF32 matmuls enabled, as upstream `train.py`.** Deterministic; evaluation is 3× faster. Smoke R² changed in the 3rd decimal place.
+  2. **Fields evaluated without an autograd graph when ebm = none, as upstream `sample_gd.py`.** Values are identical.
+  3. **The checkpoint is written before each evaluation, and on resume a missing evaluation is redone.** Previously a preemption during an evaluation lost the training since the last checkpoint.
+  4. **The standardization is cast to float32,** S3's convention.
+- **Benchmark** (A100, TF32, single process; peak memory ≤ 4 GB). Seconds per step:
+
+  | Size | `dot`/`direct` eqm_only | `none`, FM, supervised |
+  |---|---:|---:|
+  | S (32.5M params) | 0.18 | 0.098 |
+  | M (7.4M params) | 0.10 | 0.063 |
+
+  Evaluation cost per checkpoint, both weight sets:
+
+  | Arm | S | M |
+  |---|---:|---:|
+  | energy arms | ≈ 7.5 min | ≈ 2.5 min |
+  | `none` and FM edge work (≈ 29M field evaluations) | ≈ 68 min | ≈ 22 min |
+- **Frozen grid:** all 20 runs of `fit.S4_GRID` at 200k steps, evaluated at 5k, 10k, 25k, 50k, 100k and 200k.
+  - The estimated cost is ≈ 157 GPU-hours against the 600 cap, so no registered cut applies.
+  - **Submission:** one array, 20 tasks, at most 8 concurrent, one run per A100 80GB on `gpu_requeue`.
+
+**§41 amendment (2026-11-20 16:00, before any production result): GPU request.**
+- **What happened.** The pinned request (`--gres=gpu:nvidia_a100-sxm4-80gb:1`, 2-day limit) sat 2.2 h on Priority while whole A100-80GB nodes were idle. Recent starts on `gpu_requeue` were almost all untyped `gpu:1` requests.
+- **Resubmitted as `--gres=gpu:1 --constraint=a100`**, with a 12-h limit so backfill can place the tasks.
+  - Node feature `a100` covers full A100 cards only: 80 GB and 40 GB SXM4, never the `a100-mig` slices.
+  - Peak memory is ≤ 4 GB, so either card fits. Both have the same architecture (sm80) and kernels.
+- **A timed-out run** checkpoints on SIGTERM and is resubmitted; it resumes from its own checkpoint.
+- **Not changed:** the partition, the caps, and the model or recipe.
+
+**§41 amendment (2026-11-20 23:40, before any production result): resumable evaluation.**
+- **Why.** The first production allocation was preempted after about 10 minutes, 43 s into its step-5000 evaluation; the pre-eval checkpoint held. An S-size `none`/FM evaluation takes about 68 minutes, so under frequent preemption it might never finish.
+- **Change.** Landscape inputs are now computed in blocks of 1M edges or boards (`fit._blocked`). Each block is saved atomically and reused on resume, and the partial cache is deleted once the eval dump is written.
+- **Verified:** an interrupted-then-resumed evaluation is identical to an uninterrupted one, for both edge work and energies. Nothing else changes.
+
+### §41 outcome (2026-11-22)
+
+**Bottom line.**
+- **At canonical scale, the supervised landscape is still explained by the objective fit.**
+  - Every supervised run reaches R² ≈ 1.000 and lands exactly on the noisy-oracle curve.
+  - The only "excess" is against the S2 curve, which is extrapolated flat beyond R² 0.53. That is the artefact the second curve was registered to catch.
+- **Label-free training changes the picture qualitatively.**
+  - The scalar-energy EqM variants (`dot`, `direct`) learn a landscape whose geodesics strongly track completion-set geometry: |L| ≈ 0.20–0.29, CIs far from 0. In S3 the comparable figure was about 0.05, inside the null band.
+  - Base EqM does so weakly, and Flow Matching not at all.
+- **But the orientation and size are those of the training density.**
+  - Within a clue count, density is a function of solvedness (log p = −u + const). So the energies that learn the density inherit its geodesics, at 55–78% of the exact density's own L.
+  - That is consistent with their within-k density correlation of about 0.8.
+- **No arm shows relational structure beyond what a per-board quantity (solvedness or density) explains.**
+
+**Compute.**
+- 20/20 runs reached 200k steps with every evaluation written.
+- Total: 98.5 GPU-hours (cap 600) and 28 GB netscratch at peak (cap 50).
+- Preemption and requeue happened many times, about 3–6 restarts per task. One node fault (task 12, "CUDA device busy or unavailable" at startup) was resubmitted once with the node excluded.
+- The array throttle stuck after requeues. It was replaced by holding one task, and the 8-GPU cap was kept throughout.
+
+**Generative quality** (EMA, 200k steps, 4,096 samples; `s4-results.json`).
+- Every label-free run is a good generative model: valid fraction 0.988–0.998, clue-count TV 0.018–0.046.
+- Training copies are 0.33–0.34, equal to the base rate for fresh sampler draws (0.346), so there is no memorization.
+- That compares with the S3 baseline of 0.22–0.49 valid. **The registered "inconclusive" reading no longer applies.**
+
+**(b) Supervised `direct`** (EMA, final step). R² ≈ 1.000 on ID endpoints. L = 0.283 on S2 pairs and 0.212 on S3b, identical across S/M and both seeds.
+
+| Reference curve | Residual on S2 | Residual on S3b |
+|---|---:|---:|
+| S2 curve | +0.151 | +0.080 |
+| Noisy oracle (registered, including σ = 0) | −0.060 [−0.119, −0.027] | −0.32 to −0.34 |
+
+- **"Above" fails for all four runs**, so S4c was not triggered.
+- **The σ = 0 point of the noisy-oracle curve is the exact oracle.** Its L is inflated by exact ties in solvedness: 0.547 on S3b, falling to 0.208 at σ = 0.1 (R² 0.96).
+- **Descriptively, against the σ ≥ 0.1 part of the curve, the trained models sit on it:** 0.283 vs 0.277 (S2), 0.212 vs 0.208 (S3b).
+- **Reading: at near-perfect fit, the landscape is that of the true objective plus small unstructured error, and nothing more.**
+
+**(a) Label-free** (EMA, final step; S3b pairs, then S2 pairs in parentheses).
+
+| Arm (S and M, seeds 0/1) | L_id | flipped L_id | within-k density ρ | non-conservative fraction |
+|---|---:|---:|---:|---:|
+| `dot` eqm_only | −0.158 to −0.163 (−0.199 to −0.211) | +0.209 to +0.216 (+0.280 to +0.287) | 0.81–0.83 | — |
+| `direct` eqm_only | −0.152 to −0.164 (−0.185 to −0.207) | +0.198 to +0.209 (+0.268 to +0.286) | 0.79–0.82 | — |
+| `none` eqm_only (base EqM) | −0.018 to −0.084 | +0.023 to +0.134 | 0.23–0.48 | 0.006–0.019 |
+| Flow Matching | −0.043 to −0.004 | −0.005 to +0.037 | ≈ 0 | 0.006–0.054 |
+| Exact sampler density, −log p (reference) | −0.307 (−0.325) | +0.385 (+0.368) | 1 | — |
+
+- **Untrained-network bands:** S2 [−0.020, +0.022]; S3b [−0.036, +0.040].
+- **`dot` and `direct`:** L rises with generative quality. Spearman over checkpoints between validity and flipped L is 0.78–0.97. At the final step the CIs exclude 0 and lie far outside the null band. **This meets the registered "positive" reading.**
+- **Flow Matching:** good quality, L within ±0.05 of the null band. **This meets the registered "clean negative" reading.**
+- **Base EqM:** intermediate.
+- **EqM vs FM** (paired bootstrap, Holm within each pair set): 25 of 48 tests reject.
+  - Every `dot` and `direct` vs FM ID comparison rejects on both pair sets, with ΔL −0.11 to −0.25. In the registered (unflipped) orientation these arms sit further from 0 than FM, below it, as density alignment predicts.
+  - Base EqM vs FM rejects in only 1 of 8 ID comparisons.
+- **Mechanism.**
+  - **Premise check:** the scalar EqM energies are density-aligned, within-k ρ ≈ 0.8. That is Béthune et al.'s reading, now holding for a denoising-trained, time-independent EqM energy at scale. It held only faintly at S3's scale (ρ ≈ 0.2).
+  - **Why density gives geodesic structure here:** within a clue count, density is a monotone function of solvedness. So the label-free landscape is a noisy version of the density landscape. It recovers 55–78% of the exact density's L, in the orientation density predicts (negative unflipped).
+  - **What the label-free arms do not show:** geometry beyond what the density, a per-board quantity, already carries. A test of *beyond density* needs a density-matched null (the analogue of the noisy-oracle curve with −log p in place of −u). That was not registered, and it is the natural next instrument.
+
+**Faithfulness: deviations from canonical EqM in S4** (S3's table in §40 otherwise applies).
+
+| Item | Canonical | S4 | Why |
+|---|---|---|---|
+| Size | S/2–XL/2 | S (width 384, depth 12, 6 heads: 32.5M) and M (7.4M) | S is canonical; M is the scaling arm |
+| Steps | ~400k | 200k | Budget. Quality saturated (valid ≥ 0.99) |
+| lr, EMA, batch, optimizer, transport | 1e-4, 0.9999, 256, AdamW wd 0, Linear + c(γ) | same | — |
+| Precision | TF32 (upstream `train.py`) | TF32, deterministic kernels | Upstream setting; resume bit-exactness |
+| Sampler | `sample_gd.py` GD, 250 steps, step 0.003 (B/2) | same; FM uses Euler over 250 steps | — |
+| Tokens / input | 256 latent patches | 16 cell tokens, standardized one-hot | Sudoku board |
+| Hardware | multi-GPU DDP | 1 × A100 (40/80 GB) per run, preemptible | Allocation policy |
+| Data | ImageNet latents | 4M i.i.d. sampler draws, dev orbits and eval endpoints excluded | Board law = sampler law |
+
+## 42. Prospective S5: Sudoku solving with the S4 energies (registered 2026-11-25, before any model is run)
+
+**Question.** Can the S4 energies guide a puzzle to a *correct* full grid, and does `direct` beat `dot`? S4 measured geometry; this measures use. No training: the final (200k-step) EMA weights of the S4 runs are used as they are (`solve.py`).
+
+**Models.**
+- **Primary:** label-free `direct` and `dot` eqm_only, sizes S and M, seeds 0 and 1 (8 runs).
+- **Reference:** supervised `direct`, S and M, seed 0.
+- **Continuous method only:** base EqM (`none`) and Flow Matching, S seed 0 (no scalar energy, so no greedy method).
+- Standardization from the S4 data (`s4-data.npz`). Forward passes on the local Apple-silicon GPU (MPS, float32).
+
+**Puzzles.** The held-out R2-dev (k 4–10, 4,000 boards) and sparse-dev (k 3–5, 2,000) sets from `sudoku.pools`, orbit-disjoint from the training pool, merged and deduplicated by code. Every result is reported overall and stratified by clue count k and by unique (|S| = 1) vs multi-solution.
+
+**Methods.**
+1. **Greedy energy-guided completion (primary).** At each step, score every one-digit addition (blank cell × 4 digits) by the model energy and take the lowest-energy child (first index on ties); repeat until all 16 cells are filled. **Success:** the final grid is in S(puzzle) (exact). The label-free energies are density-aligned (−E ≈ log p, §41). Within a clue count, log p = log|S(b)| + const, and a contradictory board has p = 0. So the *exact* density energy keeps the board solvable at every step and solves 100%. Greedy solving therefore tests whether the learned energy ranks consistent children above contradictory ones, step after step.
+2. **Continuous descent (secondary).** Clue cells are clamped to their standardized one-hot; the blanks start from N(0, I). Run the canonical sampler (`fit.sample_boards`: GD with `fit.GD_STEPS`, `fit.GD_STEPSIZE`; FM by Euler, with the clue cells replaced by the path interpolant at each t). Decode by argmax. Report the filled fraction of blanks, correct-among-filled (a filled cell counts as correct if the puzzle plus that one digit is still solvable), the solvable fraction of the decoded board, and the full-solve rate. It is run on a stratified subset of 1,200 puzzles (150 per k for k = 3–10, fixed seed). Prediction: the label-free models were trained on partial boards with k 4–10, so they should leave many blanks.
+
+**Baselines** (32 rollouts per puzzle; the per-puzzle success probability is the mean):
+- **random:** uniform over all (blank cell, digit) additions;
+- **local-rules:** uniform over additions with no row, column or box conflict; a dead end (no legal addition) is a failure;
+- **oracle:** uniform over additions that keep the board solvable. It must score 100%.
+
+**Metrics.**
+- Solve rate (primary).
+- Steps to the first error, i.e. the first addition that leaves the board with no completion.
+- Still-solvable at k = 10 (the last in-range clue count), for puzzles with k < 10.
+- **Energy-ranking AUROC.** At the puzzle's initial board, P(E(valid child) < E(invalid child)) over its 4(16 − k) one-step additions. This is the mean over puzzles that have both kinds of child.
+
+**Statistics.** Paired bootstrap over puzzles: 2,000 replicates, seed 20261125.
+- **`direct` vs `dot`:** solve-rate difference within each matched (size, seed), with a 95% CI. **Consistent** means all four differences have the same sign and all four CIs exclude 0. Otherwise the reading is a **tie**.
+- **Each greedy model vs local-rules:** per-puzzle success minus the local-rules success probability. Two-sided bootstrap p, with Holm across the 10 greedy models. An arm "beats local-rules" if all of its runs reject with a positive difference.
+
+**Fixed readings.**
+- **`direct` > `dot` consistently:** a utility argument for `direct`.
+- **Tie, both beat local-rules:** both energies learned the constraints. `direct` is "as capable while unconstrained" (no parametric form tied to the field).
+- **Neither beats local-rules:** the energies do not encode constraints beyond the local rules.
+- **`dot` > `direct` consistently:** reported as is, as evidence against `direct`'s utility on this task.
+- **Disclosed limits:**
+  - Boards with k > 10 are outside the training range, and so are contradictory boards (the training pool holds only consistent boards). Greedy completion runs to k = 16, so its later steps extrapolate; still-solvable at k = 10 is the in-range read.
+  - The supervised energy was never shown a contradictory board (u = ∞ there), so it may rank contradictions as "very solved".
+
+**Gates (before any model).** `solve.py` self-tests:
+- the oracle scores 100%;
+- the random and local-rules Monte Carlo rates match the exact success probabilities (brute-force recursion) on small puzzles;
+- greedy with a handcrafted energy scores 100%. The energy is −u restricted to solvable boards (+∞ on contradictions), and the exact density energy u does the same.
+
+Then a smoke run: 1 model, 100 puzzles, both methods. Then the full runs.
+
+### §42 outcome (2026-11-25)
+
+**Bottom line.**
+- **Registered verdict: tie.** The `direct` − `dot` differences have opposite signs across sizes, so the result is not "consistent". The tie hides a large size interaction:
+  - At size S, `direct` fails: it solves 6.5–8.1%, against 88–93% for `dot`.
+  - At size M, `direct` solves 100% in both seeds; `dot` solves 95.4% and 100%.
+- **Fixed reading: none applies exactly.** Only `dot` beats local-rules in every run. `direct` beats it at M and is far below it at S. That is the unregistered case "tie; only `dot` beats local-rules".
+- **No evidence here that `direct` is more useful than `dot`.** Its unconstrained energy can be the best solver (M) or nearly useless (S) under the same recipe.
+- **Within the training range, both label-free energies have learned the constraints.**
+  - At the puzzle itself, the energy-ranking AUROC is ≥ 0.9997 for every label-free run.
+  - Every label-free run keeps 100% of puzzles solvable through k = 10.
+  - Every greedy error happens at k ≥ 11, beyond the training range. The mean first error comes about 6 additions in.
+  - So what separates the runs is how the energy **extrapolates to boards denser than any training board**. It is not whether the energy encodes the rules.
+
+**Compute.** 2 `gpu_test` jobs (A100 40GB), about 35 GPU-minutes, on 5,925 deduplicated puzzles. Continuous descent used the 1,200-puzzle stratified subset. An analysis-stage serialization bug was fixed after the models had been scored; the cached per-model results were reused unchanged.
+
+**Greedy completion** (exact success; `solve-results.json`).
+
+| Model | Solve | Unique / multi | AUROC (initial board) | Solvable at k = 10 | vs local-rules (Δ, Holm) |
+|---|---:|---:|---:|---:|---:|
+| `direct` S s0 / s1 | 0.081 / 0.065 | 0.065 / 0.093; 0.035 / 0.088 | 0.9997 / 1.0000 | 1.000 | −0.21 / −0.23 (rejects, below) |
+| `direct` M s0 / s1 | 1.000 / 1.000 | 1 / 1 | 0.9998 / 0.9998 | 1.000 | +0.71 / +0.71 |
+| `dot` S s0 / s1 | 0.925 / 0.879 | 0.86 / 0.97; 0.79 / 0.95 | 1.0000 / 1.0000 | 1.000 | +0.63 / +0.59 |
+| `dot` M s0 / s1 | 0.954 / 1.000 | 0.91 / 0.99; 1 / 1 | 0.9999 / 0.9999 | 1.000 | +0.66 / +0.71 |
+| supervised `direct` S / M (s0) | 0.000 / 0.000 | 0 / 0 | 0.589 / 0.555 | 0.047 / 0.024 | −0.29 (rejects, below) |
+| random (32 rollouts) | 0.000 | 0 / 0 | — | 0.040 | — |
+| local-rules (32 rollouts) | 0.292 | 0.447 / 0.176 | — | 0.312 | — |
+| oracle (32 rollouts) | 1.000 | 1 / 1 | — | 1.000 | — |
+
+- **`direct` − `dot`, paired, per (size, seed):**
+
+  | Size, seed | Δ | 95% CI |
+  |---|---:|---|
+  | S s0 | −0.844 | [−0.853, −0.834] |
+  | S s1 | −0.814 | [−0.824, −0.803] |
+  | M s0 | +0.046 | [+0.041, +0.051] |
+  | M s1 | 0 | both solve every puzzle |
+
+- **Local-rules** improves with clue count, from 0.08 at k = 3 to 0.77 at k = 10. Both `dot` sizes and `direct` M are near-flat in k.
+- **The supervised energy behaves as the registration feared.** It was fit to solvedness on consistent boards only, so it ranks contradictory additions as "more solved": AUROC 0.56–0.59, and the first error comes at step 1 in 67–71% of puzzles. Fit (R² ≈ 1) does not transfer to the solving task. The label-free density energy is the one that solves.
+
+**Continuous descent** (1,200 puzzles; the clamped canonical sampler).
+
+| Models | Blanks filled | Correct among filled | Decoded board solvable | Full solves |
+|---|---:|---:|---:|---:|
+| Label-free EqM, all sizes and seeds | 25–28% (≈ 2.7 cells) | 0.84–0.90 | 0.83–0.98 | 0 |
+| FM | 32% | 0.67 | 0.54 | 0 |
+| Supervised | 40% | 0.35 | 0.05 | 0 |
+
+- As predicted, the label-free samplers produce training-like partial boards and stop adding clues. Continuous descent is not a solver for these models.
+
+**Mechanism and caveats.**
+- **The `direct` S failure is a failure to extrapolate, not a failure to learn the constraints.**
+  - In range (k ≤ 10), `direct` S is as good as `dot`: AUROC 1.000, and 100% still solvable at k = 10.
+  - Its errors start at k ≈ 11–12. Greedy completion needs energies on boards denser than any training board, and contradictory boards are likewise never seen in training.
+  - Why `dot`'s parametric form (E = −x·G(x)) extrapolates more stably at S, while the free scalar head does not, is unexplained. Per-k AUROC along the trajectory for k = 11–15 would localize it, but it was not registered.
+- **"Solve rate" mixes in-range constraint learning with out-of-range extrapolation.**
+  - The registered in-range read, still-solvable at k = 10, is saturated (1.000) for every label-free run, so it cannot separate `direct` from `dot`.
+  - A solving test confined to the training range needs models trained on denser boards (k up to 15). That would be a new study.
+- **Sample size:** two seeds per cell. The M s0 difference (+0.046) has a tight CI, but over puzzles only; seed-to-seed variation (for example `dot` M: 0.954 vs 1.000) is of the same order.
+
+## 43. Prospective P1: Poelwijk pilot, evolvability on a measured landscape (registered 2026-11-27, before any metric or model is computed on the data)
+
+**Why.** The Sudoku studies (§40–§42) found two things:
+- landscapes are explained by the objective fit;
+- label-free energies learn the density and the constraints.
+
+The thesis question moves to proteins: **when the fit is good, does the learned landscape predict an applicable property, evolvability on a measured landscape, beyond what the fit alone predicts?** Poelwijk et al. (2019) is the pilot. It has 8,192 = 2^13 genotypes, a complete binary cube with every genotype measured, so the ground truth is exact on the measured labels. Its job is to build and validate the pipeline before TrpB and GB1. It is not the thesis result.
+
+**Data** (`experiments/poelwijk/poelwijk.py`, from the hash-verified `sources.zip`, as in `eda.ipynb`).
+- f = published combined brightness, trial 1. Trial 2 is replication only.
+- Units: the red parent's brightness.
+- The 13 binary sites give each genotype 13 one-step neighbors.
+
+**Evolvability (exact, per genotype, on a given graph and landscape f).** m = 0.05 is the improvement margin, in red-parent units.
+1. **Primary: expected adaptive-walk gain W(g) − f(g).** A random adaptive walk moves to a uniformly chosen neighbor whose f exceeds the current value by more than m, and stops at a local optimum. W(g) is its expected final f. It is computed exactly by dynamic programming over the improvement DAG, with no simulation noise. This is simulated evolution on a measured landscape, not laboratory evolution.
+2. **Secondary:**
+   - beneficial fraction: the share of neighbors with f(n) > f(g) + m;
+   - best one-step gain: max(0, max_n f(n) − f(g)).
+
+**Splits: whole held-out regions.** Eight folds. Fold i holds out the 1,024-genotype subcube on which the three sites with the most global effect take the i-th of their 8 joint values. That effect is ranked by the absolute mean difference in f between the bit's two alleles. The ranking is a data-only choice and is disclosed.
+- Models train on the other 7,168 genotypes.
+- Evolvability for held-out genotypes is computed on the held-out subcube's own graph: a 10-regular cube, with walks confined to it. **Every node the evaluation touches is unlabeled for the model,** so train and test labels never mix inside a walk.
+
+**Score.** For a predictor f̂:
+- **Fit:** R² of f̂ on the held-out subcube.
+- **Landscape score:** Spearman(evolvability computed on f̂, evolvability computed on f), over the held-out genotypes.
+- Both are pooled over folds as a genotype-weighted mean, with a fold-level bootstrap. Across the 8 folds, the score is reported per fold and as a mean.
+
+**References** (no model training).
+1. **Noisy oracle:** f̂ = f + σ·sd(f)·ε, with ε i.i.d. N(0, 1) per genotype. σ ∈ {0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2}, 3 seeds. An isotonic fit of the landscape score on R² gives the "landscape explained by fit, with unstructured errors" curve, exactly as in §41.
+2. **Replicate ceiling:** f̂ = trial 2 rescaled by a through-origin fit. This is the measurement-noise limit of the score.
+3. **Baselines** (trained on the 7 folds, ridge with the penalty chosen by inner CV on training folds only):
+   - additive: one coefficient per site;
+   - pairwise: additive plus all 78 pairwise terms.
+
+**Phase 1 (this registration): metric, references and baselines only.** It establishes:
+- whether the metric is non-trivial: the additive and pairwise baselines should not already sit at the replicate ceiling;
+- where the noisy-oracle curve lies.
+
+**Gate for Phase 2 (EqM models, registered separately before training).** At least one baseline's landscape score must be below the replicate ceiling by ≥ 0.1, and the noisy-oracle curve must span at least 0.3 in score. Otherwise the metric cannot separate models, and Poelwijk is reported as uninformative for this question.
+
+**Phase 2 preview (not yet registered).** Canonical EqM (`direct`, `dot`, supervised and combined) on the same folds, placed against the noisy-oracle curve. Above the curve means landscape beyond fit. There is no label-free arm on Poelwijk: it is a designed library with uniform genotype frequencies, so no density can be learned. That arm needs a natural sequence family (TrpB or GB1 stage).
+
+**Disclosed:** `eda.ipynb` has already viewed the full dataset, including the neighborhood summaries. This pilot is therefore not blinded. It validates the instrument; confirmatory claims come from TrpB and GB1.
+
+**§43 amendment (2026-11-27, after the Phase 1 output and before any EqM model): fit measure and evaluable folds.**
+- **What happened.** The registered Phase 1 run (`p1-results-registered.json`, kept) gave R² as low as −165. Holding out the three largest-effect sites leaves little variation within a subcube: within-fold sd is 0.05–0.62, against a global sd of 0.55. So a constant offset error dominates R², and noise scaled by the global sd swamps the dark folds. An offset cannot change any adaptive walk, so this R² misstates the fit that the landscape score depends on.
+- **Fixes**, each derived from the metric rather than from any model's score:
+  1. Fit is the **centered R²**, 1 − var(f̂ − f)/var(f), within each fold.
+  2. Noisy-oracle noise is scaled by each fold's **own** sd(f).
+  3. **Scoring is limited to folds where the truth is measurable:** the replicate's centered R² must be ≥ 0.5 there. That keeps folds 0, 2, 3, 4 and 7 (replicate R² 0.82–0.97). Folds 1, 5 and 6 are dark, near the assay floor, with replicate R² of 0.02, −0.08 and 0.28, and are dropped.
+- The rule uses only replicate agreement, but I had seen the per-fold baseline scores before choosing it. That is disclosed.
+
+### §43 Phase 1 outcome (2026-11-27)
+
+`p1-results.json`; scores are means over the five reliable folds.
+
+| Predictor | Centered R² | Walk-gain ρ | Beneficial-fraction ρ | Best-step ρ | Walk residual vs noisy-oracle curve |
+|---|---:|---:|---:|---:|---:|
+| Replicate (trial 2, scaled) | 0.934 | 0.858 | 0.615 | 0.935 | +0.013 |
+| Pairwise ridge (91 terms) | 0.270 | 0.472 | −0.031 | 0.387 | −0.115 |
+| Additive ridge (13 terms) | −0.145 | −0.538 | −0.001 | −0.422 | −1.025 |
+
+- **Noisy-oracle curve (walk gain):** 0.96 at R² 0.997, 0.81 at 0.88, 0.53 at 0.0, and 0.26 at −3.0.
+- **The gate passes:** the curve spans 0.71, and the best baseline is 0.39 below the replicate ceiling.
+
+**Reading.**
+- **The metric is informative.** The replicate lies on the curve, so measurement error behaves like unstructured noise.
+- **The additive model is the instructive failure.** It extrapolates the unseen combination of the three large-effect sites with the evolvability ranking *inverted*. Its landscape is monotone toward a single additive optimum, while the true held-out region is epistatic. So a predictor can fall far below the curve. Above the curve is equally possible in principle, so the instrument is two-sided.
+- **The beneficial fraction is noise-limited.** Even the replicate reaches only 0.62, so it stays secondary. Walk gain is primary, and best-step gain agrees with it.
+
+**Next: Phase 2,** canonical EqM on the same folds, to be registered before training. It needs a representation decision (13 binary site tokens in the canonical SiT) and a compute plan. Poelwijk has no label-free arm (§43).

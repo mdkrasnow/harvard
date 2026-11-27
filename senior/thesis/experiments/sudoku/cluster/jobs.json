@@ -1,0 +1,84 @@
+[
+ {
+  "job_id": "62376127",
+  "partition": "gpu_requeue",
+  "gres": "nvidia_a100-sxm4-80gb:1",
+  "purpose": "\u00a741 gate 2: CUDA resume equivalence + benchmark (all arms/sizes)",
+  "submitted": "2026-11-20",
+  "outcome": "CANCELLED unstarted after ~1.7 h pending (Priority); bench ran on gpu_test instead (62383776)"
+ },
+ {
+  "job_id": "62376128",
+  "partition": "gpu_test",
+  "gres": "gpu:1 (MIG)",
+  "array": "2,4",
+  "purpose": "\u00a741 gate 2: smoke (none-S-s0, direct-supervised-S-s0; 300 steps, evals 150/300); task 2 gets a forced scontrol requeue",
+  "submitted": "2026-11-20",
+  "outcome": "task 4 COMPLETED (eval ~10 min, fp32); task 2 CANCELLED at 26 min (edge-work eval too slow without TF32/no-grad); superseded by 62381643"
+ },
+ {
+  "job_id": "62381643",
+  "partition": "gpu_test",
+  "gres": "gpu:1",
+  "array": "2,4",
+  "purpose": "\u00a741 gate 2 smoke rerun after TF32 + no-grad fields + checkpoint-before-eval; task 2 gets a forced scontrol requeue",
+  "submitted": "2026-11-20",
+  "outcome": "task 4 COMPLETED; task 2 forced-requeued mid-eval, auto-resumed at step 150, eval 150 written (edge work \u2248 68 min), then CANCELLED (gate met)"
+ },
+ {
+  "job_id": "62383776",
+  "partition": "gpu_test",
+  "gres": "gpu:1 (A100-40GB)",
+  "purpose": "\u00a741 gate 2: CUDA resume equivalence (PASS) + benchmark",
+  "outcome": "COMPLETED",
+  "submitted": "2026-11-20"
+ },
+ {
+  "job_id": "62397525",
+  "partition": "gpu_requeue",
+  "gres": "nvidia_a100-sxm4-80gb:1",
+  "array": "0-19%8",
+  "purpose": "\u00a741 PRODUCTION: fit.S4_GRID, 200k steps, evals 5k/10k/25k/50k/100k/200k",
+  "submitted": "2026-11-20T13:45",
+  "note": "2026-11-20 15:50: pending 2 h on Priority with idle A100-80GB nodes; TimeLimit cut 2-00:00:00 -> 12:00:00 so backfill can place tasks",
+  "outcome": "CANCELLED unstarted 2026-11-20 ~16:00 after 2.2 h pending (Priority); type-pinned requests were not being scheduled"
+ },
+ {
+  "job_id": "62436908",
+  "partition": "gpu_requeue",
+  "gres": "gpu:1 --constraint=a100 (any full A100, no MIG)",
+  "time": "12:00:00",
+  "array": "0-19%8",
+  "purpose": "\u00a741 PRODUCTION (resubmission of 62397525)",
+  "submitted": "2026-11-20T16:00",
+  "note2": "2026-11-21 20:05: ArrayTaskThrottle stuck at JobArrayTaskLimit with 0 running after requeues (twice). Throttle removed; the 8-GPU cap is enforced by holding task 18 (9 runs remained) until another run finishes.",
+  "outcome": "COMPLETED: all 20 runs DONE at 200k steps (2026-11-22 ~01:50); 98.5 GPU-h total across all s4 jobs"
+ },
+ {
+  "job_id": "62688158",
+  "partition": "gpu_requeue",
+  "array": "12",
+  "purpose": "resubmission 1/2 of task 12 (none-eqm_only-M-s0) after FAILED: 'CUDA-capable device(s) busy or unavailable' on holygpu8a19102 at startup (node fault); --exclude=holygpu8a19102; resumes from its own checkpoint",
+  "submitted": "2026-11-21T22:45",
+  "outcome": "COMPLETED: all 20 runs DONE at 200k steps (2026-11-22 ~01:50); 98.5 GPU-h total across all s4 jobs"
+ },
+ {
+  "job_id": "-",
+  "purpose": "netscratch cleanup 2026-11-22",
+  "outcome": "kept final ckpt-0200000 + evals + data + code + logs (13 GB); removed smoke runs, superseded ckpts, partial eval caches, env (rebuild with setup_env.sh)"
+ },
+ {
+  "job_id": "63720999",
+  "partition": "gpu_test",
+  "purpose": "\u00a742 S5 solving test: solve.py --self-test then --run on final ckpt-0200000 EMA weights (10 greedy + 12 continuous models, baselines); cache in solve-cache/",
+  "submitted": "2026-11-25",
+  "outcome": "scored all 12 models + baselines (cached in solve-cache/); crashed at the final print for continuous-only models (fixed)"
+ },
+ {
+  "job_id": "63727148",
+  "partition": "gpu_test",
+  "purpose": "\u00a742 rerun from cache with print fix",
+  "submitted": "2026-11-25",
+  "outcome": "models reused from cache; JSON serialization error in analysis (0-d array) -> fixed; analysis completed locally from the fetched cache (CPU)"
+ }
+]
