@@ -11,6 +11,7 @@
   - Label-free `dot` and `direct` both rank consistent one-step additions above contradictions (AUROC ≈ 1.000), and both keep every puzzle solvable through k = 10.
   - Full solves split by size. `dot` solves 88–100% at both sizes. `direct` solves 100% at M but only 7–8% at S, failing on boards denser than any training board (k ≥ 11).
   - The registered `direct`-vs-`dot` verdict is a tie with a size interaction: no utility advantage for `direct`.
+  - Post hoc diagnostic (`solve.py --diagnose`): `direct` S ranks perfectly in range. It fails only on the steps to 12–13 clues, where its energy trend breaks and it prefers rule-breaking digits. That is an extrapolation pathology of the free scalar head, not a missing constraint.
   - Local-rules solves 29%. The supervised energy (R² ≈ 1) solves 0%, because it ranks contradictions as "solved".
 
 ## Why 4×4 Sudoku

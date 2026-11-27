@@ -18,7 +18,7 @@ All earlier Scalar EqM experiments (the Poelwijk protein pilot, controlled-field
 - **No arm shows relational structure beyond a per-board quantity.**
 - **S5 (Nov 25, spec §42): solving.** Label-free `dot`/`direct` energies guide greedy completion with near-perfect in-range ranking (AUROC ≈ 1). `direct` solves 100% at size M but 7% at S, while `dot` solves 88–100%. The verdict is a tie with a size interaction, and no advantage for `direct`. The supervised energy solves 0%.
 
-**P1 (Nov 27): Poelwijk pilot, evolvability on a measured landscape** ([experiments/poelwijk](experiments/poelwijk/README.md), spec §43). Phase 1 built an exact adaptive-walk evolvability metric on held-out subcubes, with a noisy-oracle curve. The gate passed: the replicate sits on the curve, and the additive baseline inverts the ranking. EqM models (Phase 2) are next.
+**P1 (Nov 27): Poelwijk pilot, evolvability on a measured landscape** ([experiments/poelwijk](experiments/poelwijk/README.md), spec §43). Phase 1 built an exact adaptive-walk evolvability metric on held-out subcubes, with a noisy-oracle curve. The gate passed: the replicate sits on the curve, and the additive baseline inverts the ranking. Phase 2: canonical EqM does not beat pairwise ridge at predicting evolvability (0.33–0.45 vs 0.47), and the EqM term made `direct` worse in every fold. One seed, pilot only.
 
 ## Code and data
 

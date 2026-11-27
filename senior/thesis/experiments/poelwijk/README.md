@@ -16,7 +16,23 @@
 | Pairwise ridge | 0.47 | 0.27 |
 | Additive ridge | −0.54 | — |
 
-The additive ridge inverts the evolvability ranking in the held-out epistatic region. Phase 2 (canonical EqM) is next.
+The additive ridge inverts the evolvability ranking in the held-out epistatic region.
+
+**Phase 2 complete** (canonical EqM-M; final EMA weights at 20k steps; one seed). Evolvability-prediction scores:
+
+| Predictor | Walk-gain score |
+|---|---:|
+| `dot` combined | 0.45 |
+| `direct` supervised | 0.42 |
+| `direct` combined | 0.33 |
+| Pairwise ridge | 0.47 |
+| Replicate ceiling | 0.86 |
+
+- **The EqM term made `direct` worse in all 5 folds.**
+- `direct` vs `dot`, and every model vs pairwise ridge: ties.
+- Scores vary by up to 0.3 between checkpoints, so the main study needs seeds and inner-validation checkpointing (spec §43 Phase 2 outcome).
+
+Phase 2 commands: `--p2-smoke`, `--p2-run INDEX OUTDIR` (cluster), `--p2-analyze OUTDIR` → `p2-results.json`.
 
 **Run:**
 ```

@@ -944,3 +944,97 @@ There is no label-free arm (§43: the library is uniform).
 - **Combined above the curve, supervised not:** the EqM term adds landscape structure beyond the fit. That is the thesis's positive result, to be confirmed on TrpB and GB1.
 - **`direct` vs `dot` consistent:** a utility argument for the winner on this task. Otherwise a tie.
 - Pilot scope applies: one landscape, unblinded EDA, one seed.
+
+### §42 post hoc diagnostic: why `direct` fails at size S (2026-11-27; not registered, descriptive)
+
+**Method.** `solve.py --diagnose` (`solve-diagnose.json`; `gpu_test` A100):
+- One greedy step from 300 sampler boards at each parent clue count k = 3–15. Every such board is solvable.
+- Measures:
+  - `top1_valid`: the share of steps where the lowest-energy addition stays solvable;
+  - AUROC over all additions, and over the locally legal additions only (global consistency);
+  - whether wrong top-1 picks break a local rule;
+  - the mean parent energy.
+
+**Result.** The failure is confined to two out-of-range steps:
+
+| Parent → child clues | `direct` S s0 | `direct` S s1 | `dot` S s0 / s1 | `direct` M, `dot` M (all seeds) |
+|---|---:|---:|---:|---:|
+| 3–10 → 4–11 | 1.00 | 1.00 | 1.00 | 1.00 |
+| 11 → 12 | **0.25** | **0.01** | 0.99 / 0.98 | 0.99–1.00 |
+| 12 → 13 | **0.43** | 1.00 | 1.00 | 1.00 |
+| 13–15 → 14–16 | 1.00 | 1.00 | 1.00 | 1.00 |
+
+- **The first out-of-range step (10 → 11) is still perfect for every model.**
+- **`direct` S's wrong picks mostly break a local rule:** 65% (s0, 11 → 12), 83% (s0, 12 → 13) and 99% (s1, 11 → 12) are row, column or box duplicates. On those boards its energy *prefers* illegal additions: AUROC falls to 0.86 (s0) and 0.57 (s1). `dot`'s rare errors never break a local rule.
+- **The energy's trend breaks at the same place.** Mean parent energy falls smoothly with k through the training range, for example `direct` S s1: −276 at k = 9, −298 at k = 10, −317 at k = 11. Then it jumps to −260 at k = 12, exactly where ranking fails. `dot` S's energy stays smooth (−364 → −348 → −303). Both M-size `direct` runs extrapolate smoothly and rank perfectly.
+- **Supervised `direct`** is poor at every k, top-1 valid 0.06–0.84, as expected from an energy never shown a contradiction.
+
+**Reading.**
+- `direct` S has learned the rules: in range, and for k ≥ 13, its ranking is perfect.
+- Its free scalar head extrapolates the clue-count dependence of the energy irregularly just beyond the training range (k = 12–13). There, the clue-count component swamps the rule component, so a duplicate digit can win.
+- `dot`'s parametric energy (E = −x·G(x)) and the smaller M head extrapolate smoothly.
+- So the S failure is an **extrapolation pathology of the unconstrained scalar head**, not a failure to learn the constraints. Its seed dependence (12 → 13 fails for s0 only) marks it as unstable rather than systematic.
+- This is consistent with, though not evidence for, the late-training `direct` pathology seen at ImageNet scale in the research repo.
+- **Thesis consequence:** the `direct` S result says nothing against `direct`'s in-range landscape. It is a warning about off-support energy values.
+
+**§43 Phase 2 amendment (2026-11-27, at the user's direction, before any Phase 2 prediction exists): the primary outcome is evolvability prediction itself.**
+
+The question is how well each model predicts evolvability, not whether its landscape beats its own fit.
+
+- **Primary outcome:** the walk-gain score, Spearman(evolvability on f̂, true evolvability), on each held-out reliable fold, and its mean.
+- **Primary comparisons**, as paired per-fold differences in walk-gain score:
+  1. `direct` combined vs `direct` supervised: does the EqM term improve evolvability prediction?
+  2. `direct` combined vs `dot` combined.
+  3. Each arm vs the pairwise ridge baseline, the best Phase 1 baseline.
+- **Consistent** means all five folds have the same sign.
+- **References:** the replicate ceiling (0.858) bounds what any predictor can reach.
+- **Demoted to secondary and descriptive:** the noisy-oracle residual and the "above the curve" test.
+
+**Fixed readings.**
+- **Combined > supervised, consistently:** the EqM term improves evolvability prediction.
+- **`direct` vs `dot` consistent:** a utility argument for the winner.
+- **An EqM arm > pairwise consistently:** EqM beats the classical epistasis baseline at predicting evolvability.
+- Any other pattern is a tie on that comparison.
+
+### §43 Phase 2 outcome (2026-11-27)
+
+`p2-results.json`: final EMA weights at 20k steps, as registered, on the five reliable folds.
+
+**Compute.** 15 runs on 3 `gpu_test` jobs (A100 40GB, 5 runs per GPU, about 2.5 h of wall time). The `gpu_requeue` array sat on Priority for about 45 min and was cancelled before it ran. The switch to `gpu_test` was at the user's request.
+
+**Primary outcome: evolvability prediction** (walk-gain Spearman, held-out subcubes).
+
+| Predictor | Walk-gain score | Per fold (0, 2, 3, 4, 7) | Centered R² | Best-step score |
+|---|---:|---|---:|---:|
+| Replicate ceiling | 0.858 | — | 0.934 | 0.935 |
+| Pairwise ridge | 0.472 | — | 0.270 | 0.387 |
+| `dot` combined | 0.453 | 0.77, 0.08, 0.36, 0.68, 0.37 | 0.110 | 0.291 |
+| `direct` supervised | 0.424 | 0.54, −0.14, 0.55, 0.74, 0.43 | −0.073 | 0.276 |
+| `direct` combined | 0.329 | 0.24, −0.21, 0.52, 0.71, 0.39 | −0.229 | 0.138 |
+
+**Registered comparisons** (paired per fold; consistent means all five folds have the same sign).
+
+| Comparison | Mean Δ | Consistent? | Reading |
+|---|---:|---|---|
+| `direct` combined − `direct` supervised | −0.094 | **yes, negative** | The EqM term made `direct`'s evolvability prediction worse in every fold |
+| `direct` combined − `dot` combined | −0.124 | no (−0.54 to +0.15) | Tie |
+| Each EqM arm − pairwise ridge | −0.02 to −0.14 | no | Tie: no EqM arm beats the classical epistasis baseline |
+
+- **Secondary:** every arm lies below the noisy-oracle curve (residuals −0.15 to −0.21). None is "above".
+
+**Reading.**
+- **On Poelwijk, canonical EqM does not improve evolvability prediction.**
+- The thesis's combined objective is consistently *worse* than supervised training alone for `direct`.
+- No EqM arm beats a 91-parameter pairwise ridge.
+- `direct` vs `dot` is a tie.
+
+**Caveats.**
+- **Unstable across checkpoints.** Scores swing by up to 0.3 between 5k, 10k and 20k steps (for example `direct` combined 0.13 → 0.44 → 0.33). `direct` combined at 10k (0.443) briefly exceeded supervised at 20k. The registered rule (final EMA, no selection) was applied as written.
+- **Thin evidence base:** one seed, 7,168 training genotypes, about 700 passes, and five regions.
+- **Hard extrapolation task.** All models extrapolate to an unseen combination of the three largest-effect sites, where even fit is near zero (R² −0.23 to 0.11).
+- The pilot validates the instrument. It does not settle the thesis question, which needs TrpB and GB1 with seeds.
+
+**What the pilot implies for the main study.**
+1. Use ≥ 3 seeds, and choose checkpoints on an inner validation split of the training folds, given the checkpoint variance.
+2. Report pairwise ridge as the bar to beat.
+3. The positive case for the EqM term must come from a data regime where it can help. That points to the label-free or density arm on natural sequences (§43). Pure regression on a designed library leaves the generative term little to contribute.

@@ -311,15 +311,21 @@ def p2_analyze(root):
                 rows = [dict(r, residual=r['walk_gain']-curves[r['fold']](r['r2'])) for r in sc['folds'] if r['fold'] in P2_FOLDS]
                 res[f'{k}-{o}/{step}/{tag}'] = dict(mean={**sc['mean'], 'residual': float(np.mean([r['residual'] for r in rows]))}, folds=rows)
     final = {f'{k}-{o}': res[f'{k}-{o}/{P2_STEPS}/ema'] for k, o in P2_ARMS}
-    above = {a: all(r['residual'] > 0 for r in v['folds']) and v['mean']['residual'] >= 0.05 for a, v in final.items()}
-    def compare(a, b):
-        d = [ra['residual']-rb['residual'] for ra, rb in zip(final[a]['folds'], final[b]['folds'])]
+    pair = folds.score(f, ridge(f, folds, 2))  # the best Phase 1 baseline, same folds
+    final['pairwise'] = dict(mean=pair['mean'], folds=[r for r in pair['folds'] if r['fold'] in P2_FOLDS])
+    above = {a: all(r['residual'] > 0 for r in v['folds']) and v['mean']['residual'] >= 0.05 for a, v in final.items() if a != 'pairwise'}
+
+    def compare(a, b, key='walk_gain'):  # primary (amendment): paired per-fold difference in the walk-gain score
+        d = [ra[key]-rb[key] for ra, rb in zip(final[a]['folds'], final[b]['folds'])]
         return dict(per_fold=d, mean=float(np.mean(d)), consistent=bool(all(x > 0 for x in d) or all(x < 0 for x in d)))
-    res['summary'] = dict(above=above, combined_vs_supervised=compare('direct-combined', 'direct-supervised'),
-                          direct_vs_dot=compare('direct-combined', 'dot-combined'))
+    res['summary'] = dict(primary=dict(combined_vs_supervised=compare('direct-combined', 'direct-supervised'),
+                                       direct_vs_dot=compare('direct-combined', 'dot-combined'),
+                                       **{f'{a}_vs_pairwise': compare(a, 'pairwise') for a in final if a != 'pairwise'}),
+                          secondary_above_curve=above)
     out.write_text(json.dumps(res, indent=1))
     for a, v in final.items():
-        print(f"{a:20} R² {v['mean']['r2']:.3f} walk {v['mean']['walk_gain']:.3f} residual {v['mean']['residual']:+.3f} above {above[a]}")
+        print(f"{a:20} R² {v['mean']['r2']:.3f} walk {v['mean']['walk_gain']:.3f} best-step {v['mean']['best_step']:.3f}"
+              + (f" residual {v['mean']['residual']:+.3f}" if a != 'pairwise' else ''))
     print(json.dumps(res['summary'], indent=1))
 
 

@@ -80,5 +80,41 @@
   "purpose": "\u00a742 rerun from cache with print fix",
   "submitted": "2026-11-25",
   "outcome": "models reused from cache; JSON serialization error in analysis (0-d array) -> fixed; analysis completed locally from the fetched cache (CPU)"
+ },
+ {
+  "job_id": "64255433",
+  "partition": "gpu_test",
+  "purpose": "\u00a742 post hoc diagnostic: solve.py --diagnose (per-step ranking at k = 3-15, 10 greedy models)",
+  "submitted": "2026-11-27",
+  "outcome": "COMPLETED: solve-diagnose.json"
+ },
+ {
+  "job_id": "64255438",
+  "partition": "gpu_requeue",
+  "array": "0-14%8",
+  "purpose": "\u00a743 Phase 2: poelwijk.py --p2-run (3 arms x 5 reliable folds, EqM-M, 20k steps), outputs in p2-runs/",
+  "submitted": "2026-11-27",
+  "outcome": "cancelled while PENDING (Priority, ~45 min); replaced by gpu_test jobs at the user's request"
+ },
+ {
+  "job_id": "64259489",
+  "partition": "gpu_test",
+  "purpose": "\u00a743 Phase 2 group 0: runs 0-4 concurrently on one GPU",
+  "submitted": "2026-11-27",
+  "outcome": "COMPLETED: 5 runs DONE (20k steps)"
+ },
+ {
+  "job_id": "64259490",
+  "partition": "gpu_test",
+  "purpose": "\u00a743 Phase 2 group 1: runs 5-9 concurrently on one GPU",
+  "submitted": "2026-11-27",
+  "outcome": "COMPLETED: 5 runs DONE (20k steps)"
+ },
+ {
+  "job_id": "64265427",
+  "partition": "gpu_test",
+  "purpose": "\u00a743 Phase 2 group 2: runs 10-14 (dot combined)",
+  "submitted": "2026-11-27",
+  "outcome": "COMPLETED: 5 runs DONE (20k steps)"
  }
 ]
