@@ -36,14 +36,15 @@ SUPERVISED_WEIGHT_EQM = 0.1  # combined = supervised + 0.1·EqM (the thesis's Sc
 
 
 # ---- Models ----------------------------------------------------------------------------
-def make(kind, depth, width, seed, num_classes=1, num_heads=None):
+def make(kind, depth, width, seed, num_classes=1, num_heads=None, in_channels=5):
     """kind: direct | dot | l2 | none (canonical EqM ebm modes), fm (Flow Matching), mlp.
-    num_heads: S3 used width/32; §41 uses canonical 64-dim heads (EqM-S: width 384, 6 heads)."""
+    num_heads: S3 used width/32; §41 uses canonical 64-dim heads (EqM-S: width 384, 6 heads).
+    in_channels: 5 for Sudoku boards; 3 for Poelwijk genotypes (§43)."""
     torch.manual_seed(seed)
     if kind == 'mlp':  # S1–S2 continuity baseline: 80 → w → w → 1, SiLU
         return torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(80, width), torch.nn.SiLU(),
                                    torch.nn.Linear(width, width), torch.nn.SiLU(), torch.nn.Linear(width, 1))
-    model = EqM(input_size=4, patch_size=1, in_channels=5, hidden_size=width, depth=depth, num_heads=num_heads or width//32,
+    model = EqM(input_size=4, patch_size=1, in_channels=in_channels, hidden_size=width, depth=depth, num_heads=num_heads or width//32,
                 class_dropout_prob=0.1, num_classes=num_classes, learn_sigma=True,
                 uncond=kind != 'fm', ebm='none' if kind == 'fm' else kind)
     if kind == 'l2':  # zero readout is an exact stationary point of every l2 loss (G = 0 ⇒ ∇θ = 0)

@@ -7,12 +7,17 @@ ranks the true evolvability (Spearman), against a noisy-oracle curve (fit explai
 
     python poelwijk.py --self-test     # metric checks on synthetic landscapes
     python poelwijk.py --run           # -> p1-results.json
+Phase 2 (canonical EqM; spec §43 Phase 2 registration):
+    python poelwijk.py --p2-smoke                 # CPU, tiny model, every arm; resume check; writes nothing
+    python poelwijk.py --p2-run INDEX OUTDIR      # one of the 15 runs (array task), preemption-safe
+    python poelwijk.py --p2-analyze OUTDIR        # -> p2-results.json
 """
 import hashlib
 import io
 import json
 from pathlib import Path
 import sys
+import time
 import zipfile
 
 import numpy as np
@@ -166,6 +171,158 @@ def run():
     print('fixed sites', folds.fixed, 'gate', res['gate'])
 
 
+# ---- Phase 2: canonical EqM ------------------------------------------------------------------------
+P2_ARMS = (('direct', 'supervised'), ('direct', 'combined'), ('dot', 'combined'))
+P2_FOLDS = (0, 2, 3, 4, 7)  # the reliable folds (§43 amendment)
+P2_GRID = [dict(kind=k, objective=o, fold=v) for k, o in P2_ARMS for v in P2_FOLDS]
+P2_SIZE, P2_STEPS, P2_EVALS, P2_EMA, P2_LR = (6, 256), 20000, (5000, 10000, 20000), 0.999, 1e-4
+
+
+def _fit():
+    sys.path.insert(0, str(HERE.parent/'sudoku'))
+    import fit
+    return fit
+
+
+def image(G):
+    """(N, 3, 4, 4) float32 one-hot: cells 0–12 = sites (channel 0 blue, 1 red), cells 13–15 = padding (channel 2)."""
+    cells = np.c_[BITS[G], np.full((len(G), 3), 2)]
+    return np.eye(3, dtype=np.float32)[cells].reshape(len(G), 4, 4, 3).transpose(0, 3, 1, 2)
+
+
+def p2_train(cfg, f, run_dir, device, steps=P2_STEPS, evals=P2_EVALS, size=P2_SIZE, stop_at=None):
+    """One Phase 2 run on the genotypes outside cfg['fold']. Checkpoints (fit._save_checkpoint) every
+    fit.CKPT_SECONDS and on SIGTERM; resumes from the newest; writes pred-<step>.npz (EMA and raw f̂ on all 8,192
+    genotypes) at each eval step and DONE at the end."""
+    import copy
+    import signal
+    import torch
+    fit = _fit()
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    if (run_dir/'DONE').exists():
+        return 'done'
+    if device == 'cuda':
+        fit._gpu_settings()
+    folds = Folds(f)
+    train = np.flatnonzero(folds.fold_of != cfg['fold'])
+    Xall = image(np.arange(2**N_SITES))
+    mu, sd = Xall[train].mean((0, 2, 3), keepdims=True), Xall[train].std((0, 2, 3), keepdims=True)
+    X = torch.from_numpy((Xall-mu)/sd).to(device)
+    m, s = f[train].mean(), f[train].std()
+    T = torch.tensor((f-m)/s, dtype=torch.float32, device=device)
+    kind, objective = cfg['kind'], cfg['objective']
+    model = fit.make(kind, *size, 0, num_heads=max(1, size[1]//64), in_channels=3).to(device)
+    ema = copy.deepcopy(model).requires_grad_(False)
+    opt = torch.optim.AdamW(model.parameters(), lr=P2_LR, weight_decay=0)
+    draws, step = np.random.default_rng(0), 0
+    torch.manual_seed(0)
+    state = fit._newest_checkpoint(run_dir)
+    if state is not None:
+        model.load_state_dict(state['model'])
+        ema.load_state_dict(state['ema'])
+        opt.load_state_dict(state['opt'])
+        draws.bit_generator.state = state['draws']
+        torch.set_rng_state(state['torch_rng'])
+        if state['cuda_rng']:
+            torch.cuda.set_rng_state_all(state['cuda_rng'])
+        step = state['step']
+    stop = []
+    for sig in (signal.SIGTERM, signal.SIGUSR1):
+        signal.signal(sig, lambda *_: stop.append(1))
+    y = torch.zeros(fit.BATCH, dtype=torch.long, device=device)
+    last = time.perf_counter()
+
+    def predict(net):
+        net.eval()
+        with torch.no_grad():
+            E = torch.cat([fit.energy(net, X[i:i+4096]) for i in range(0, len(X), 4096)]).float().cpu().numpy()
+        return m-E*s
+
+    while step < steps:
+        model.train()
+        idx = torch.from_numpy(train[draws.integers(len(train), size=fit.BATCH)]).to(device)
+        l = fit.loss(model, kind, objective, X[idx], T[idx], y)
+        if not torch.isfinite(l):
+            raise FloatingPointError(f'NaN/inf loss at step {step+1}')
+        opt.zero_grad(set_to_none=True)
+        l.backward()
+        opt.step()
+        fit.update_ema(ema, model, P2_EMA)
+        step += 1
+        if stop_at == step:
+            stop.append(1)
+        if stop or step in evals or time.perf_counter()-last > fit.CKPT_SECONDS or step == steps:
+            fit._save_checkpoint(run_dir, step, model, ema, opt, draws)
+            last = time.perf_counter()
+            if stop:
+                return 'stopped'
+        if step in evals:
+            np.savez(run_dir/f'pred-{step:07d}.npz', ema=predict(ema), raw=predict(model))
+            print(json.dumps(dict(run=run_dir.name, step=step, loss=float(l))), flush=True)
+    (run_dir/'DONE').write_text(json.dumps(dict(step=step)))
+    return 'done'
+
+
+def p2_name(c):
+    return f"{c['kind']}-{c['objective']}-fold{c['fold']}"
+
+
+def p2_smoke():
+    """Every arm trains (tiny, CPU) and predicts; an interrupted-then-resumed run equals an uninterrupted one."""
+    import tempfile
+    f, _ = load()
+    tmp = Path(tempfile.mkdtemp())
+    for cfg in P2_GRID[::5]:
+        assert p2_train(cfg, f, tmp/p2_name(cfg), 'cpu', steps=12, evals=(6, 12), size=(1, 64)) == 'done'
+        p = np.load(tmp/p2_name(cfg)/'pred-0000012.npz')
+        assert p['ema'].shape == (2**N_SITES,) and np.isfinite(p['raw']).all()
+    cfg = P2_GRID[5]
+    assert p2_train(cfg, f, tmp/'b', 'cpu', steps=12, evals=(12,), size=(1, 64), stop_at=5) == 'stopped'
+    p2_train(cfg, f, tmp/'b', 'cpu', steps=12, evals=(12,), size=(1, 64))
+    a, b = np.load(tmp/p2_name(cfg)/'pred-0000012.npz'), np.load(tmp/'b'/'pred-0000012.npz')
+    assert np.array_equal(a['ema'], b['ema']) and np.array_equal(a['raw'], b['raw']), 'resume is not exact'
+    print('PASS: every arm trains and predicts; kill-and-resume is bit-exact.')
+
+
+def p2_analyze(root):
+    out = HERE/'p2-results.json'
+    assert not out.exists(), 'refusing to overwrite'
+    f, _ = load()
+    folds = Folds(f)
+    folds.reliable = list(P2_FOLDS)
+    oracle = {v: [] for v in P2_FOLDS}  # per-fold noisy-oracle points (§43 noise)
+    for s_ in SIGMAS:
+        for seed in NOISE_SEEDS:
+            eps, fhat = np.random.default_rng(seed).standard_normal(len(f)), f.copy()
+            for nodes, _ in folds.cubes:
+                fhat[nodes] += s_*f[nodes].std()*eps[nodes]
+            for r in folds.score(f, {v: fhat for v in range(8)})['folds']:
+                if r['fold'] in oracle:
+                    oracle[r['fold']].append(r)
+    curves = {v: curve(oracle[v]) for v in P2_FOLDS}
+    res = {}
+    for k, o in P2_ARMS:
+        for step in P2_EVALS:
+            for tag in ('ema', 'raw'):
+                preds = {c['fold']: np.load(Path(root)/p2_name(c)/f'pred-{step:07d}.npz')[tag] for c in P2_GRID
+                         if (c['kind'], c['objective']) == (k, o)}
+                sc = folds.score(f, {v: preds.get(v, f) for v in range(8)})
+                rows = [dict(r, residual=r['walk_gain']-curves[r['fold']](r['r2'])) for r in sc['folds'] if r['fold'] in P2_FOLDS]
+                res[f'{k}-{o}/{step}/{tag}'] = dict(mean={**sc['mean'], 'residual': float(np.mean([r['residual'] for r in rows]))}, folds=rows)
+    final = {f'{k}-{o}': res[f'{k}-{o}/{P2_STEPS}/ema'] for k, o in P2_ARMS}
+    above = {a: all(r['residual'] > 0 for r in v['folds']) and v['mean']['residual'] >= 0.05 for a, v in final.items()}
+    def compare(a, b):
+        d = [ra['residual']-rb['residual'] for ra, rb in zip(final[a]['folds'], final[b]['folds'])]
+        return dict(per_fold=d, mean=float(np.mean(d)), consistent=bool(all(x > 0 for x in d) or all(x < 0 for x in d)))
+    res['summary'] = dict(above=above, combined_vs_supervised=compare('direct-combined', 'direct-supervised'),
+                          direct_vs_dot=compare('direct-combined', 'dot-combined'))
+    out.write_text(json.dumps(res, indent=1))
+    for a, v in final.items():
+        print(f"{a:20} R² {v['mean']['r2']:.3f} walk {v['mean']['walk_gain']:.3f} residual {v['mean']['residual']:+.3f} above {above[a]}")
+    print(json.dumps(res['summary'], indent=1))
+
+
 def self_test():
     rng = np.random.default_rng(0)
     nodes, nbr = subcube([0, 1, 2], 5)
@@ -194,3 +351,11 @@ if __name__ == '__main__':
         self_test()
     elif '--run' in sys.argv:
         run()
+    elif '--p2-smoke' in sys.argv:
+        p2_smoke()
+    elif '--p2-run' in sys.argv:  # python poelwijk.py --p2-run INDEX OUTDIR
+        i = sys.argv.index('--p2-run')
+        cfg = P2_GRID[int(sys.argv[i+1])]
+        print(cfg, p2_train(cfg, load()[0], Path(sys.argv[i+2])/p2_name(cfg), 'cuda'), flush=True)
+    elif '--p2-analyze' in sys.argv:
+        p2_analyze(sys.argv[sys.argv.index('--p2-analyze')+1])

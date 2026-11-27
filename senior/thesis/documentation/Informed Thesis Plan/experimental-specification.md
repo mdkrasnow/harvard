@@ -907,3 +907,40 @@ The thesis question moves to proteins: **when the fit is good, does the learned 
 - **The beneficial fraction is noise-limited.** Even the replicate reaches only 0.62, so it stays secondary. Walk gain is primary, and best-step gain agrees with it.
 
 **Next: Phase 2,** canonical EqM on the same folds, to be registered before training. It needs a representation decision (13 binary site tokens in the canonical SiT) and a compute plan. Poelwijk has no label-free arm (§43).
+
+### §43 Phase 2 registration (2026-11-27, before any EqM model is trained on Poelwijk)
+
+**Question.** On the §43 instrument, do canonical EqM landscapes predict evolvability beyond their fit? And does the EqM term (the thesis's combined objective) add landscape structure that supervised training alone does not?
+
+**Encoding.** Each genotype is a 3 × 4 × 4 one-hot image with one token per cell, as in Sudoku (`patch_size` 1):
+- cells 0–12 are the 13 sites, with channel 0 for the blue allele and channel 1 for the red allele;
+- cells 13–15 are constant padding (channel 2);
+- channels are standardized on the training genotypes.
+
+**Arms** (canonical EqM, size M: width 256, depth 6, 4 heads; `fit.make` with 3 input channels):
+1. `direct` supervised: a scalar energy regressed on brightness, the SiT regressor.
+2. `direct` combined: supervised + 0.1 · EqM, the thesis's Scalar EqM objective.
+3. `dot` combined.
+
+There is no label-free arm (§43: the library is uniform).
+
+**Recipe.**
+- **Target:** standardized brightness on the training genotypes, with E = −target, so f̂ = mean − E·sd.
+- **Optimizer:** AdamW at lr 1e-4, weight decay 0, batch 256.
+- **Length:** 20,000 steps, about 700 passes over the 7,168 training genotypes.
+- **EMA:** 0.999. The canonical 0.9999 would keep about 13% weight on the initialization after 20k steps.
+- **Primary weights:** the final EMA weights, chosen in advance. There is no model selection on held-out data. Fit at 5k, 10k and 20k steps is reported descriptively.
+- One seed. Training uses the five reliable folds only (0, 2, 3, 4, 7), so 15 runs.
+- **Compute:** FASRC A100, preemption-safe checkpoints (`fit._save_checkpoint`), about 20 min per run.
+
+**Analysis.**
+- **Per-fold curves:** for each fold, an isotonic fit of the walk-gain score on centered R² over that fold's noisy-oracle points (§43 noise, 9 σ × 3 seeds).
+- **Residual:** each model's per-fold walk-gain score minus its fold's curve at the model's R².
+- **"Above the curve":** all five fold residuals > 0, and a mean residual ≥ 0.05.
+- **Arm comparisons** (direct combined − direct supervised; direct combined − dot combined): the per-fold residual differences. A difference is **consistent** only if all five have the same sign.
+
+**Fixed readings.**
+- **All arms on or below the curve:** the protein landscape is explained by the fit, as in Sudoku §41. Evolvability prediction then reduces to prediction accuracy.
+- **Combined above the curve, supervised not:** the EqM term adds landscape structure beyond the fit. That is the thesis's positive result, to be confirmed on TrpB and GB1.
+- **`direct` vs `dot` consistent:** a utility argument for the winner on this task. Otherwise a tie.
+- Pilot scope applies: one landscape, unblinded EDA, one seed.
