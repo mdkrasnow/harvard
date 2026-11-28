@@ -122,6 +122,13 @@
   "partition": "gpu_requeue",
   "purpose": "\u00a747 Phase 2: 40 EqM runs (4 arms x 5 folds x 2 seeds), 5 packed per A100",
   "submitted": "2026-11-28",
+  "outcome": "CANCELLED: pending ~2h on Priority with no start estimate at --time=06:00:00; resubmitted as 64527374 at 02:00:00 so it backfills (checkpoint+requeue makes allocation length independent of total work)"
+ },
+ {
+  "job_id": "64527374",
+  "partition": "gpu_requeue",
+  "purpose": "\u00a747 Phase 2: 40 EqM runs (4 arms x 5 folds x 2 seeds), 5 packed per A100, 2h allocations w/ requeue-resume",
+  "submitted": "2026-11-28",
   "outcome": "SUBMITTED"
  }
 ]

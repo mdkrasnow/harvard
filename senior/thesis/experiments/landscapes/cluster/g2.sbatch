@@ -12,7 +12,11 @@
 #SBATCH --constraint=a100  # full A100 only, never a MIG slice; peak memory per run ≤ 4 GB
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
-#SBATCH --time=06:00:00  # short enough to backfill; a timed-out run checkpoints on SIGTERM and is resubmitted
+# A task holds ~5 h of work (PACK runs x ~1 h), but dense atomic checkpoints + --requeue + bit-exact
+# resume decouple wall-clock per ALLOCATION from total work, so the right --time is the one that
+# backfills, not the one that finishes. On gpu_requeue a 6 h whole-A100 ask gets no start estimate at
+# all while 2 h is placed immediately; each task simply requeues and resumes ~3 times.
+#SBATCH --time=02:00:00
 #SBATCH --requeue
 #SBATCH --open-mode=append
 #SBATCH --output=/n/netscratch/ydu_lab/Lab/mkrasnow/thesis/logs/%x-%A_%a.out
