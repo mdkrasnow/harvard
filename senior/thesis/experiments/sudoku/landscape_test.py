@@ -398,6 +398,76 @@ def s4_analyze(runs_dir, out=HERE/'s4-results.json'):
     return res
 
 
+# ---- §44 (S6): the density-matched null ------------------------------------------------------------
+DENSITY_OUT, DENSITY_SIGMAS = HERE/'s6-density-curve.json', (0, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5)
+
+
+def density_curve(graphs_path, out=DENSITY_OUT, sigmas=None, seeds=(0, 1, 2)):
+    """§44: E = −log p + σ·sd(log p)·ε, i.i.d. per board. Rows of (sigma, seed, premise ρ, flipped L per split).
+    The fit axis is the within-k premise ρ, the statistic already reported for every trained model."""
+    assert not Path(out).exists(), 'refusing to overwrite'
+    res = {}
+    for g, P in s4_pairs(graphs_path).items():
+        logp = log_p_sampler(P.boards)
+        energies, rows = [], []
+        for sigma in (DENSITY_SIGMAS if sigmas is None else sigmas):
+            for seed in seeds:
+                e = -logp+sigma*logp.std()*np.random.default_rng(seed).standard_normal(len(logp))
+                rows.append(dict(sigma=float(sigma), seed=seed, premise=premise_check(e, P.boards, logp)['within_k']))
+                energies.append(-e)  # flipped orientation, as density predicts
+        L = P.score(P.distances(energies), n_boot=0)
+        for j, r in enumerate(rows):
+            r.update({f'L_flipped_{s}': float(L[s][j, 0]) for s in L})
+        res[g] = rows
+        print(g, json.dumps([(r['sigma'], round(r['premise'], 3), round(r['L_flipped_id'], 3)) for r in rows if r['seed'] == 0]), flush=True)
+    Path(out).write_text(json.dumps(res, indent=1))
+
+
+def beyond_density(runs_dir, out=HERE/'s6-results.json', curve_path=DENSITY_OUT):
+    """§44: place each final-step label-free run on its pair set's density curve. Residual = flipped L −
+    curve(premise ρ), with the stored anchor bootstrap; Holm over the eight dot/direct runs per pair set."""
+    assert not Path(out).exists(), 'refusing to overwrite'
+    curve = json.loads(Path(curve_path).read_text())
+    iso = {g: IsotonicRegression(out_of_bounds='clip', increasing=True).fit([r['premise'] for r in pts],
+                                                                           [r['L_flipped_id'] for r in pts])
+           for g, pts in curve.items()}
+    rows = [json.loads(l) for l in S4_OUT.read_text().splitlines()]
+    key = {(r['run'], r['step'], r['tag'], r['graph']): r for r in rows}
+    final = {run: max(st for (rr, st, _, _) in key if rr == run) for run in {r['run'] for r in rows}}
+    res = dict(protocol='spec §44', sigmas=list(DENSITY_SIGMAS), runs=[])
+    for run in sorted(r for r in final if '-supervised-' not in r):
+        for g in curve:
+            r = key.get((run, final[run], 'ema', g))
+            if r is None or 'premise' not in r:
+                continue
+            L = np.asarray(r['L_flipped']['id'], float)
+            rho = r['premise']['within_k']
+            c = float(iso[g].predict([rho])[0])
+            d = L-c
+            sd = np.nanstd(d[1:])
+            z = float(d[0]/sd) if sd > 0 else 0.
+            res['runs'].append(dict(run=run, graph=g, step=final[run], premise=rho, L_flipped=float(L[0]),
+                                    curve=c, residual=float(d[0]),
+                                    ci95=np.nanpercentile(d[1:], [2.5, 97.5]).tolist() if len(d) > 1 else None,
+                                    z=z, p=float(2*norm.sf(abs(z)))))
+    for g in curve:  # Holm within each pair set, over the dot/direct family only
+        fam = [x for x in res['runs'] if x['graph'] == g and x['run'].split('-')[0] in ('dot', 'direct')]
+        for x, rej in zip(fam, landscape.holm(np.array([x['p'] for x in fam]))):
+            x['holm_reject'] = bool(rej)
+    above = {}
+    for arm in ('dot', 'direct'):
+        fam = [x for x in res['runs'] if x['run'].startswith(arm+'-')]
+        above[arm] = bool(fam) and all(x.get('holm_reject') and x['residual'] > 0 for x in fam)
+    res['above_density_curve'] = above
+    res['reading'] = ('no arm beyond density: the label-free landscape is the density landscape' if not any(above.values())
+                      else f"beyond density: {[a for a, v in above.items() if v]}")
+    Path(out).write_text(json.dumps(res, indent=1))
+    for x in res['runs']:
+        print(f"{x['run']:26} {x['graph']:4} ρ {x['premise']:.3f} flipped L {x['L_flipped']:+.3f} curve {x['curve']:+.3f} "
+              f"residual {x['residual']:+.3f} holm {x.get('holm_reject')}")
+    print(json.dumps({k: res[k] for k in ('above_density_curve', 'reading')}, indent=1))
+
+
 if __name__ == '__main__':
     if '--dumps' in sys.argv:  # python landscape_test.py --dumps RUNSDIR GRAPHS.npz [OUT.jsonl]
         i = sys.argv.index('--dumps')
@@ -406,5 +476,13 @@ if __name__ == '__main__':
         s4_analyze(sys.argv[sys.argv.index('--s4-analyze')+1])
     elif '--s4-curves' in sys.argv:  # python landscape_test.py --s4-curves GRAPHS.npz
         s4_curves(sys.argv[sys.argv.index('--s4-curves')+1])
+    elif '--density-curve' in sys.argv:  # §44: python landscape_test.py --density-curve GRAPHS.npz
+        density_curve(sys.argv[sys.argv.index('--density-curve')+1])
+    elif '--beyond-density' in sys.argv:  # §44: python landscape_test.py --beyond-density RUNSDIR [OUT CURVE]
+        i = sys.argv.index('--beyond-density')
+        beyond_density(sys.argv[i+1], *sys.argv[i+2:i+4])
+    elif '--density-refine' in sys.argv:  # §44 robustness: denser sigma grid near the models' rho
+        density_curve(sys.argv[sys.argv.index('--density-refine')+1], out=HERE/'s6-density-extra.json',
+                      sigmas=(0.05, 0.12, 0.15, 0.18, 0.22, 0.25, 0.3), seeds=(0, 1, 2, 3, 4))
     else:
         main()

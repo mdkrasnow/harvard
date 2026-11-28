@@ -1,6 +1,6 @@
 # Faithful EqM on 4×4 Sudoku
 
-**Status (2026-11-25): S3, S4 and S5 complete.**
+**Status (2026-11-27): S3, S4, S5 and S6 complete.**
 - **S3 (small models, CPU):** faithful EqM fits better than the MLP, but its landscape stays on the fit-to-landscape curve. Its label-free models were poor generators, so that half was inconclusive.
 - **S4 (canonical EqM-S on A100s, 200k steps; spec §41):**
   - Supervised landscapes sit exactly on the noisy-oracle curve: nothing beyond the fit.

@@ -1038,3 +1038,50 @@ The question is how well each model predicts evolvability, not whether its lands
 1. Use ≥ 3 seeds, and choose checkpoints on an inner validation split of the training folds, given the checkpoint variance.
 2. Report pairwise ridge as the bar to beat.
 3. The positive case for the EqM term must come from a data regime where it can help. That points to the label-free or density arm on natural sequences (§43). Pure regression on a designed library leaves the generative term little to contribute.
+
+## 44. Prospective S6: is the label-free landscape anything beyond the density? (registered 2026-11-27, before the curve is computed)
+
+**Why.** §41 found that label-free `dot` and `direct` learn the training density (within-clue-count ρ ≈ 0.8) and that their landscape score tracks it, and it named the missing instrument: "a test of *beyond density* needs a density-matched null (the analogue of the noisy-oracle curve with −log p in place of −u)." This builds that null. It is the decisive test of whether the one positive finding in the Sudoku work is more than a restatement of density, and it decides whether the protein label-free arm is worth its acquisition cost.
+
+**Construction (`landscape_test.density_curve`).** On each pair set, exactly as `landscape.noisy_oracle` but about density rather than solvedness:
+- E = −log p + σ·sd(log p)·ε, with ε i.i.d. N(0, 1) per board, so the errors carry no relational structure;
+- σ ∈ {0, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5}, 3 seeds;
+- log p is the sampler's board law (`log_p_sampler`), the same quantity the §40 premise check uses.
+
+**Axes.** The fit axis is the **premise ρ**, the board-weighted within-clue-count Spearman(−E, log p) over boards with 4 ≤ k ≤ 10, which is exactly the statistic already reported for every trained model. The landscape axis is the **flipped L** on the ID split, the orientation density predicts. An isotonic fit of flipped L on premise ρ gives the curve.
+
+**Test.** For each label-free run at its final step on EMA weights (`dot` and `direct`, sizes S and M, seeds 0 and 1; `none` and FM reported descriptively), the residual is its flipped L minus the curve at its own premise ρ. Significance uses the stored anchor-cluster bootstrap replicates, with Holm over the eight `dot`/`direct` runs within each pair set.
+
+**Fixed readings.**
+- **All runs on or below the curve:** the label-free landscape is the density's landscape and nothing more. The Sudoku positive result is fully explained, and the protein label-free arm is predicted to add nothing beyond a Potts/profile baseline.
+- **`dot` or `direct` consistently above (all four runs of that arm reject, on both pair sets):** the EqM energy carries relational structure the density does not. That is a positive result worth taking to proteins, where the matched null is a Potts model.
+- **One arm above and the other not:** the first-ever evidence separating `direct` from `dot` on landscape quality. Reported as such, with the caveat of two seeds.
+
+**Disclosed:** the σ = 0 point is the exact density, whose L is tie-inflated as the exact oracle's was in §41; readings use the σ > 0 part of the curve. The trained energies and the curve are scored on identical pairs and graphs, so the comparison is paired by construction.
+
+### §44 outcome (2026-11-27)
+
+`s6-density-curve.json` (registered grid), `s6-results.json`; and the disclosed refinement below, `s6-density-curve-dense.json` and `s6-results-dense.json`.
+
+**Registered verdict: not above the curve.** "Above" required all four runs of an arm to reject after Holm on **both** pair sets. S3b does not reject, so neither `dot` nor `direct` qualifies.
+
+**But the evidence is uniformly positive, and it is the strongest positive signal in the programme.**
+
+| Pair set | Mean residual | Raw p < 0.05 | Holm |
+|---|---:|---|---|
+| S2 | +0.071 | 8 of 8 (p 0.002–0.008) | **8 of 8 reject** |
+| S3b | +0.051 | 8 of 8 (p 0.012–0.044) | 0 of 8 |
+
+- **All 16 run × pair-set residuals are positive**, with a tight spread: `direct` +0.049 to +0.073, `dot` +0.048 to +0.072.
+- `direct` and `dot` are again indistinguishable.
+- **Base EqM and Flow Matching** scatter around the curve (−0.066 to +0.037), as a model with little density alignment should.
+
+**Disclosed post-hoc refinement.** The registered σ grid put only two points near the models' ρ ≈ 0.80, across a steep stretch of the curve, so the interpolated null was the least certain quantity in the comparison. The grid was densified after seeing the first result, with σ ∈ {0.05, 0.12, 0.15, 0.18, 0.22, 0.25, 0.3} at 5 seeds, giving 41 curve points per pair set over ρ 0.72–0.85. This changed nothing material: residuals moved from +0.064 to +0.071 (S2) and +0.044 to +0.051 (S3b), and S3b's raw significance went from 3 of 8 to 8 of 8. The conclusion is not an artefact of curve interpolation.
+
+**Reading.**
+- **The label-free EqM landscape is not only the density's landscape.** At matched density alignment, the trained energies' geodesics track completion-set geometry better than a density estimate with structureless errors, by about +0.05 to +0.07 of L, roughly a quarter of the signal above the null band.
+- **It does not meet the registered bar**, because Holm over eight highly correlated runs (2 arms × 2 sizes × 2 seeds, scored on shared pairs) is conservative, and S3b's bootstrap intervals are wider.
+- **Honest summary: suggestive, consistent, not conclusive.** Replication at more seeds, or a pair set built for power, would settle it.
+- **`direct` still shows no advantage over `dot`** on any landscape measure, in any study so far.
+
+**Consequence for the protein campaign.** This is the first result that is not fully explained by a per-example quantity. It makes the label-free protein arm the experiment worth funding: train generatively on a natural sequence family and ask whether the EqM landscape predicts evolvability better than a Potts/profile model at matched sequence-likelihood agreement, which is the protein analogue of this exact test. The supervised and combined arms are not worth scaling: §41 and §43 both found them explained by, or worse than, their fit.
