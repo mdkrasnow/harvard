@@ -162,8 +162,11 @@ def potts(F, fold, order=2, l2s=POTTS_L2, cv_groups=POTTS_CV_GROUPS, cv_steps=PO
         ll = 0.0
         for g in groups:
             held = np.isin(s39, g)
+            # Merge rather than pass steps= alongside **kw: a caller naming any argument this
+            # wrapper also binds would otherwise raise TypeError. CV fits are deliberately
+            # shorter than the final refit, so cv_steps wins here by construction.
             s, _ = potts_score(viable[~held[viable]], train[~held[train]], l2, order=order,
-                               steps=cv_steps, **kw)
+                               **{**kw, 'steps': cv_steps})
             hv, hs = viable[held[viable]], train[held[train]]
             ll += float(s[hv].mean()-logsumexp(s[hs])+np.log(len(hs)))
         if ll > best[0]:
@@ -435,6 +438,12 @@ def self_test():
     s2, _ = potts_score(v, support, 1e-3, order=2, steps=400)
     s2b, _ = potts_score(v, support, 1e-3, order=2, steps=400)
     assert np.array_equal(s2, s2b), 'the Potts fit must be reproducible: a convex optimum is unique'
+    # potts() binds steps= for its CV fits while also forwarding **kw to the same callee, so a
+    # caller naming it used to raise TypeError. Exercise that path: p2_smoke is the only caller
+    # that does, and it reached the GPU before anything caught it.
+    Fsyn = rng.uniform(0.5, 2.0, 160000)
+    potts(Fsyn, P2_FOLDS[0], l2s=(1e-2,), cv_groups=2, cv_steps=2, steps=3)
+
     s1, _ = potts_score(v, support, 1e-3, order=1, steps=400)
     r2, r1 = spearmanr(s2[support], true[support])[0], spearmanr(s1[support], true[support])[0]
     assert r2 > 0.9, f'pairwise Potts must recover a pairwise rule (got {r2:.3f})'

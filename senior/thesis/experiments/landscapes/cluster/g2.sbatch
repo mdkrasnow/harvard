@@ -9,7 +9,10 @@
 #SBATCH --account=ydu_lab
 #SBATCH --partition=gpu_requeue
 #SBATCH --gres=gpu:1
-#SBATCH --constraint=a100  # full A100 only, never a MIG slice; peak memory per run ≤ 4 GB
+#SBATCH --constraint=a100  # full A100 only, never a MIG slice
+# Measured on an A100-SXM4-40GB (job 64538024, registered size (6,256)): 1.62 GB peak and
+# 7.49 steps/s per run alone, i.e. 44.5 min per 20k-step run and ~30 GPU-h for all 40.
+# PACK=5 therefore uses 8.1 GB of 40 GB; memory is not the binding constraint, compute is.
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
 # A task holds ~5 h of work (PACK runs x ~1 h), but dense atomic checkpoints + --requeue + bit-exact
