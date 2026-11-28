@@ -1110,3 +1110,47 @@ The question is how well each model predicts evolvability, not whether its lands
 **TrpB:** not yet audited. The primary Caltech archive separates measured from KNN-imputed variants, and the imputed ones must be excluded from ground truth, so its audit needs the primary tables rather than the FLIP2 repackaging. Deferred.
 
 **Consequence.** GB1 can carry the main evolvability experiment. Combined with §44, the experiment worth running is the **label-free arm**: train generatively on a natural sequence family, then test the landscape against a Potts/profile null at matched sequence-likelihood agreement. The supervised and combined arms are not worth scaling (§41, §43).
+
+## 46. Prospective G1: GB1 evolvability instrument, Phase 1 (registered 2026-11-27, before any score is computed)
+
+**Why.** §45 found GB1 usable: 7,664 above-floor genotypes with fully measured 76-neighbor neighborhoods. §44 found the one positive signal in the programme, in the label-free regime. Before any EqM model is trained on GB1, the instrument must be built and gated, exactly as §43 Phase 1 did for Poelwijk. Phase 1 trains no EqM model.
+
+**Landscape.** Wu et al. (2016), `I20fit`, wild-type VDGV = 1; 4 sites (39, 40, 41, 54) × 20 amino acids. 149,361 of 160,000 measured. Missing genotypes stay missing; they are never imputed as dead.
+
+**Splits: a held-out amino acid at site 39.** Fold ℓ holds out every genotype whose site-39 residue is ℓ, so that residue never appears in training. Each held-out region is a complete 3-site sublandscape of 8,000 genotypes in which each genotype has 57 one-step neighbors (19 at each of sites 40, 41, 54). Walks are confined to the held-out region, so no training label can enter an evaluation walk. This is the direct analogue of §43's held-out subcube and is a strong generalization test: an unseen residue at a position.
+- **Evaluable folds** are those with at least 200 evaluable centers (below), which keeps the count honest without reference to any model.
+
+**Evolvability (exact, as §43).** Expected gain of a random adaptive walk, by dynamic programming over the improvement DAG, with margin m = 0.05 of wild-type. Secondary: beneficial fraction and best one-step gain.
+- **Evaluable centers** within a fold: measured, **above the floor** (f ≥ 0.01 of wild-type, §45), and with all 57 in-fold neighbors measured. The restriction is declared here, before any score, because §45 showed that 71.4% of GB1 neighborhoods are dead and a model could otherwise score well by sorting dead from alive.
+- Walks may step onto any measured in-fold genotype, including below-floor ones. Only the *centers* scored are restricted.
+
+**Score.** For a predictor f̂: fit is the centered R² on evaluable centers, 1 − var(f̂ − f)/var(f); the landscape score is Spearman(evolvability on f̂, evolvability on f) over those centers. Both are reported per fold and as an unweighted mean over evaluable folds.
+
+**References and baselines** (ridge, penalty by inner cross-validation grouped by site-39 residue within the training folds):
+1. **Additive:** one coefficient per (site, residue), 80 terms.
+2. **Pairwise:** additive plus all site-pair × residue-pair interactions.
+3. **Noisy oracle:** f̂ = f + σ·sd_fold(f)·ε, i.i.d. per genotype, σ ∈ {0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2}, 3 seeds, noise scaled to each fold's own spread, as amended in §43.
+
+There is **no replicate ceiling**: GB1 supplies one fitness estimate per genotype. The noisy-oracle curve therefore carries the whole "explained by fit" reference, and the absence of a measurement-noise ceiling is a stated limitation.
+
+**Gate for Phase 2.** The noisy-oracle curve must span at least 0.3 in walk-gain score, and the best baseline must fall at least 0.1 below the curve's value at R² = 1. Otherwise GB1 cannot separate models on this metric and the result is reported as such.
+
+**Phase 2 preview (not registered here).** The label-free arm: a generative energy over the 4-site genotype, with a Potts/profile model as the matched null, tested at equal sequence-likelihood agreement — the protein analogue of §44. The supervised and combined arms are not scaled (§41, §43).
+
+**Phase 1 outcome (2026-11-27, `experiments/landscapes/g1-results.json`). Gate passed, and the instrument is sharper than §43's.**
+
+12 of 20 site-39 residues are evaluable (C H I K L M Q R S V W Y), with 8,187 evaluable centers in total (248 for H to 1,902 for W). The other 8 residues have fewer than 200 above-floor centers with complete neighborhoods — consistent with §45: most of GB1 is dead.
+
+| Predictor | Walk-gain score | Fit (centered R²) | Beneficial fraction | Best one-step |
+|---|---:|---:|---:|---:|
+| Noisy oracle, σ = 0.05 | 0.975 | +0.999 | 0.887 | 0.999 |
+| Noisy oracle, σ = 0.5 | 0.718 | +0.925 | 0.309 | 0.962 |
+| Noisy oracle, σ = 2 | 0.459 | −0.201 | 0.174 | 0.611 |
+| **Pairwise ridge** | **0.562** | +0.426 | 0.609 | 0.474 |
+| **Additive ridge** | **0.404** | +0.119 | 0.104 | −0.051 |
+
+- **Gate:** curve span 0.580 (≥ 0.3 required); curve at R² = 1 is 0.976; best baseline 0.562; **gap 0.414** (≥ 0.1 required). **Pass.**
+- **The metric is not a relabeled R².** The additive ridge sits **0.071 below** the curve: structureless noise with the same fit (σ ≈ 2, R² ≈ −0.2) predicts evolvability *better* (0.459 vs 0.404). Additive error is systematic in exactly the direction that misranks uphill moves, and its best-one-step correlation is −0.051, i.e. no ability at all to identify the best available step. Pairwise sits **0.037 above** the curve.
+- **Headroom for Phase 2 is 0.41 of walk-gain score** between the pairwise baseline and the oracle ceiling, versus 0.39 in §43 Phase 1 — comparable, on 8,187 centers instead of ~1,000, with a harder split (an unseen amino acid rather than an unseen subcube).
+- **Weak folds are informative, not noise.** K (0.14) and R (−0.03) resist both baselines; the strong folds (V 0.85, M 0.84, L 0.83) carry the mean. Phase 2 must report per-fold scores, since a mean can be bought by the easy folds alone.
+- **Limitation restated:** no replicate ceiling exists for GB1, so "on the curve" is measured against the noisy oracle only, and the top of the curve (0.976) is an idealization that no real measurement attains.
