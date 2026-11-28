@@ -1211,3 +1211,31 @@ The registration said the Potts L2 penalty is "chosen on the inner split by held
 The pairwise null beat the independent-site null at the objective it was trained on and lost by 0.35 of walk-gain score at predicting evolvability — the signature of a penalty chosen for the wrong distribution. Both numbers are superseded by the amended fit; the pre-amendment file is retained so the change is auditable.
 
 **Consequence for the primary outcome.** The bar the label-free EqM arms must clear is the **stronger of the two pre-registered nulls**, not the Potts alone. Both were registered (the profile as a reported reference), so taking the maximum is not post-hoc selection; reporting only the weaker one would be.
+
+**§47 null-side outcome (2026-11-28, still before any EqM model is trained): the nulls dissociate fit from landscape geometry.**
+
+Two defects were fixed before these numbers were taken, both at the root rather than averaged over:
+
+1. *Sign convention.* `potts()` returns a log-density (higher = more viable) and was being handed to a readout that fits fitness increasing in −E. Isotonic regression constrained increasing on negatively-ordered data collapses to the constant mean, so every fold reported r² = 0.000 and a NaN walk-gain. It was caught by the viability AUROC still reading 0.945, i.e. the density itself was correctly oriented. The readout now **raises** rather than returning an unscoreable constant; a collapse is recorded, not silently absorbed, and for a label-free arm a collapse is itself a result (nothing supervises the sign of an unsupervised energy).
+2. *Non-reproducibility.* Identical penalty and step count gave fold W 0.209 → 0.150 and fold I 0.210 → 0.101 across runs — swings of 0.06–0.11, the same magnitude as the effects being measured. Cause: float32 parameters with multithreaded reduction order, along the directions L2 pins only weakly; walk-gain is additionally sensitive because small score changes flip whether a neighbour clears the m = 0.05 margin. A strictly convex objective has a unique optimum, so this was a numerical defect and not a modelling one: the fit is now float64 under `torch.set_num_threads(1)`, refits are bit-identical (asserted in `self_test`), at 34.6 s per 1,000-step fit. Convergence was verified rather than assumed — 500/1,000/2,000/4,000 steps give nll −0.60717/−0.60711/−0.60654/−0.60689 with Spearman ≥ 0.9994 against the previous setting.
+
+**Authoritative nulls** (`experiments/landscapes/g2-nulls.json`; cross-residue penalty selection, deterministic fits):
+
+| Fold | n | Walk-gain Potts | Walk-gain profile | Calibrated r² Potts | r² profile | Viability AUROC Potts | AUROC profile | Cross-residue log-lik Potts | profile |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| K | 331 | 0.008 | **0.144** | 0.237 | −0.007 | 0.946 | 0.908 | 0.611 | 0.504 |
+| C | 763 | 0.339 | **0.463** | 0.218 | 0.107 | 0.746 | 0.758 | 0.706 | 0.574 |
+| W | 1,902 | 0.230 | **0.542** | 0.076 | 0.150 | 0.946 | 0.938 | 0.616 | 0.513 |
+| I | 585 | 0.143 | **0.566** | 0.132 | 0.255 | 0.941 | 0.916 | 0.620 | 0.516 |
+| M | 657 | 0.157 | **0.627** | 0.159 | 0.250 | 0.945 | 0.921 | 0.623 | 0.519 |
+| **mean** | | **0.175** | **0.469** | 0.164 | 0.151 | 0.905 | 0.888 | 0.635 | 0.525 |
+
+The 2,480-parameter Potts beats the 80-parameter profile on held-out-*residue* viable log-likelihood on **5 of 5 folds** (+0.110 nats), on viability AUROC on 4 of 5, and is level on calibrated r² (+0.013, 2 of 5) — and loses on evolvability prediction on **5 of 5 folds**, by a mean of 0.293 walk-gain score. Every sign is consistent; the comparison is between two deterministic fits, so this is not seed noise.
+
+**The amendment's own explanation is falsified.** The amendment above attributed the pre-amendment gap to "a penalty chosen for the wrong distribution". Cross-residue selection still chooses l2 = 1e-4, at the grid floor, on all ten fits, and the gap persists essentially undiminished (0.351 → 0.293, of which part is the determinism fix). Under-regularization was therefore not the cause. The amendment is left standing because the amended procedure is the correct one on its own merits — it matches §46's ridge — but its diagnosis was wrong and is retracted here.
+
+**The actual mechanism is structural, and the algebra is exact.** For a held-out site-39 residue ℓ, no training genotype contains ℓ, so the likelihood gradient of every coupling incident on site 39 at residue ℓ is identically zero and L2 pins `J₀₁[ℓ,·] = J₀₂[ℓ,·] = J₀₃[ℓ,·] = 0`; the field `h₀[ℓ]` is a constant across the entire 8,000-genotype cube and so cannot affect any ranking. Within the held-out cube the Potts therefore ranks by `h₁+h₂+h₃ + J₁₂+J₁₃+J₂₃` and the profile by `h₁+h₂+h₃`. The *only* difference between the two predictors on the scored region is the three couplings among sites 40/41/54, each estimated by averaging over the 19 site-39 contexts present in training. GB1's known site-39 epistasis is exactly what makes that average a poor estimate of the coupling in the held-out context: a context-averaged coupling transfers worse than no coupling at all, while a field, being a marginal, transfers fine.
+
+**Why this matters beyond the null.** Cross-residue CV *prefers* those couplings — it keeps them at minimal penalty and they raise held-out-residue likelihood on every fold — while they degrade evolvability prediction on every fold. Likelihood and landscape geometry come apart inside the baseline, with opposite signs and no fold disagreeing. This is the thesis's central fit-versus-landscape distinction appearing before any EqM model has been trained, and it is the strongest available evidence that the §46 metric is not a repackaging of goodness of fit: the better density is the worse landscape. It also means a model cannot reach a good walk-gain score by improving its fit to the viable support alone, which is precisely the failure mode the §44 device was built to detect.
+
+**The bar.** Per the amendment, the label-free EqM arms must clear the stronger pre-registered null: **profile, mean walk-gain 0.469**, and per fold K 0.144 / C 0.463 / W 0.542 / I 0.566 / M 0.627. The supervised reference remains §46's pairwise ridge at 0.562 against an oracle ceiling of 0.976.

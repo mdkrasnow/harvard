@@ -41,7 +41,8 @@ P2_GRID = [dict(kind=k, objective=o, fold=v, seed=s)
 P2_SIZE, P2_STEPS, P2_EVALS, P2_EMA, P2_LR = (6, 256), 20000, (5000, 10000, 20000), 0.999, 1e-4
 INNER_FRAC, SPLIT_SEED = 0.1, 20261128
 POTTS_L2, POTTS_STEPS, POTTS_LR = (1e-4, 1e-3, 1e-2, 1e-1, 1.0), 1000, 0.1
-POTTS_CV_GROUPS = 4  # cross-residue penalty selection, matching the §46 ridge (§47 amendment)
+POTTS_CV_GROUPS, POTTS_CV_STEPS = 4, 500  # cross-residue penalty selection (§47 amendment); 500 steps
+# is converged: nll is flat to 4 decimals and the score ordering stable to rho 0.9994 out to 4,000 steps
 NOISE_SIGMAS, NOISE_SEEDS = (0, 0.25, 0.5, 1, 2, 4), (0, 1, 2)
 
 
@@ -95,14 +96,29 @@ def potts_score(viable, support, l2, order=2, steps=POTTS_STEPS, lr=POTTS_LR, de
     """Exact regularized maximum-likelihood pairwise density over the four categorical sites, fit to
     `viable` with the partition function summed over `support`. Returns the unnormalized log-density
     over all 160,000 genotypes (normalization is a constant, and every downstream use is monotone).
-    The objective is convex, so there is no seed dependence."""
+
+    The objective is strictly convex (L2 breaks the Potts gauge), so the optimum is unique and the fit
+    must be reproducible. In float32 with multithreaded reductions it was not: identical (l2, steps)
+    gave walk-gain scores differing by up to 0.11, because summation order varies and the error is
+    amplified along the directions L2 pins only weakly. float64 with one thread removes the variation
+    at its source instead of averaging over it. `self_test` asserts bit-identical refits."""
     import torch
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        return _potts_score(torch, viable, support, l2, order, steps, lr, device)
+    finally:
+        torch.set_num_threads(threads)
+
+
+def _potts_score(torch, viable, support, l2, order, steps, lr, device):
+    f64 = dict(dtype=torch.float64, device=device)
     d = torch.from_numpy(DIGITS).long().to(device)
-    h = torch.zeros(4, 20, device=device, requires_grad=True)
+    h = torch.zeros(4, 20, requires_grad=True, **f64)
     params = [h]
     J = None
     if order == 2:
-        J = torch.zeros(len(PAIRS), 20, 20, device=device, requires_grad=True)
+        J = torch.zeros(len(PAIRS), 20, 20, requires_grad=True, **f64)
         params.append(J)
     sites = torch.arange(4, device=device)
     vi = torch.from_numpy(np.asarray(viable)).long().to(device)
@@ -128,7 +144,8 @@ def potts_score(viable, support, l2, order=2, steps=POTTS_STEPS, lr=POTTS_LR, de
         return score(torch.arange(160000, device=device)).cpu().numpy(), float(nll)
 
 
-def potts(F, fold, order=2, l2s=POTTS_L2, cv_groups=POTTS_CV_GROUPS, **kw):
+
+def potts(F, fold, order=2, l2s=POTTS_L2, cv_groups=POTTS_CV_GROUPS, cv_steps=POTTS_CV_STEPS, **kw):
     """Fit the null for one fold. The L2 penalty is chosen by cross-residue CV *within* the training
     folds: groups of site-39 residues are held out and scored by the held-out residues' viable
     log-likelihood. This matches the §46 ridge, whose penalty comes from GroupKFold grouped on site 39.
@@ -145,7 +162,8 @@ def potts(F, fold, order=2, l2s=POTTS_L2, cv_groups=POTTS_CV_GROUPS, **kw):
         ll = 0.0
         for g in groups:
             held = np.isin(s39, g)
-            s, _ = potts_score(viable[~held[viable]], train[~held[train]], l2, order=order, **kw)
+            s, _ = potts_score(viable[~held[viable]], train[~held[train]], l2, order=order,
+                               steps=cv_steps, **kw)
             hv, hs = viable[held[viable]], train[held[train]]
             ll += float(s[hv].mean()-logsumexp(s[hs])+np.log(len(hs)))
         if ll > best[0]:
@@ -415,12 +433,14 @@ def self_test():
     support = np.flatnonzero(rng.random(160000) < 0.9)
     v = support[true[support] > np.quantile(true[support], 0.75)]
     s2, _ = potts_score(v, support, 1e-3, order=2, steps=400)
+    s2b, _ = potts_score(v, support, 1e-3, order=2, steps=400)
+    assert np.array_equal(s2, s2b), 'the Potts fit must be reproducible: a convex optimum is unique'
     s1, _ = potts_score(v, support, 1e-3, order=1, steps=400)
     r2, r1 = spearmanr(s2[support], true[support])[0], spearmanr(s1[support], true[support])[0]
     assert r2 > 0.9, f'pairwise Potts must recover a pairwise rule (got {r2:.3f})'
     assert r2 > r1+0.2, f'and must beat the independent-site model ({r2:.3f} vs {r1:.3f})'
-    print(f'PASS: encoding, split, AUROC and readout check out; Potts recovers a pairwise rule '
-          f'(rho {r2:.3f} vs profile {r1:.3f}).')
+    print(f'PASS: encoding, split, AUROC and readout check out; the Potts fit is reproducible and '
+          f'recovers a pairwise rule (rho {r2:.3f} vs profile {r1:.3f}).')
 
 
 if __name__ == '__main__':

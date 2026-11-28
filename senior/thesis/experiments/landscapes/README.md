@@ -27,3 +27,27 @@ python gb1.py --self-test
 python gb1.py --run DIR                                     # -> g1-results.json
 ```
 `DIR` holds the `Mutfit` table; `load` asserts the published 149,361 count, pinning provenance.
+
+## G2 (spec §47): label-free, nulls in place
+
+"Label-free" for a protein is a density over the **support of viable genotypes** (measured, ≥ 1% of wild-type) — the analogue of the Sudoku arm's density over valid grids, so the regime is *viability known, fitness unknown*. The external-MSA alternative is arithmetically dead: Pfam PF01378 holds 24 proteins / 52 domain matches, which cannot identify 2,480 couplings.
+
+**Nulls given the same one bit per genotype** (5 folds, cross-residue penalty selection, deterministic float64 fits):
+
+| Null | Params | Walk-gain | Calibrated R² | Viability AUROC | Cross-residue log-lik |
+|---|---:|---:|---:|---:|---:|
+| Profile (independent sites) | 80 | **0.469** | 0.151 | 0.888 | 0.525 |
+| Potts (pairwise) | 2,480 | 0.175 | 0.164 | 0.905 | 0.635 |
+
+Potts wins the density objective on 5/5 folds and loses evolvability on 5/5, by 0.293. Cause is structural, not tuning (the penalty sits at the grid floor either way): on a held-out site-39 residue every coupling touching site 39 has zero likelihood gradient and is pinned to 0, and `h₀[ℓ]` is constant over the cube, so the two predictors differ *only* by the 40/41/54 couplings — averaged over 19 site-39 contexts, in a landscape whose site-39 epistasis is the point. A context-averaged coupling transfers worse than no coupling. Likelihood and landscape geometry disagree with opposite signs on every fold, inside the baseline.
+
+The EqM arms' bar is the stronger null, **0.469**; the supervised reference is the pairwise ridge at 0.562, ceiling 0.976.
+
+**Run:**
+```
+python g1_eqm.py --self-test
+python g1_eqm.py --nulls DIR [SAVEDIR]        # -> g2-nulls.json
+python g1_eqm.py --p2-smoke DIR
+sbatch --array=0-7%8 cluster/g2.sbatch         # 40 runs, 5 packed per A100
+python g1_eqm.py --p2-analyze OUTDIR DIR
+```
