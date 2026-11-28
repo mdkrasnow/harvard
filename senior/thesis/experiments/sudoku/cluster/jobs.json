@@ -116,5 +116,12 @@
   "purpose": "\u00a743 Phase 2 group 2: runs 10-14 (dot combined)",
   "submitted": "2026-11-27",
   "outcome": "COMPLETED: 5 runs DONE (20k steps)"
+ },
+ {
+  "job_id": "64504385",
+  "partition": "gpu_requeue",
+  "purpose": "\u00a747 Phase 2: 40 EqM runs (4 arms x 5 folds x 2 seeds), 5 packed per A100",
+  "submitted": "2026-11-28",
+  "outcome": "SUBMITTED"
  }
 ]

@@ -37,11 +37,11 @@ if [[ -n ${CHECK:-} ]]; then
   exit 0
 fi
 
-# gpu_test caps SUBMITTED jobs at 2 per user, so the smoke goes there as a single task and the
-# production array goes to gpu_requeue. 40 runs at ~1 h each, 5 packed per A100 => ~40 GPU-h.
+# Both jobs go to gpu_requeue: gpu_test has only a100-mig nodes, so --constraint=a100 is
+# unsatisfiable there. 40 runs at ~1 h each, 5 packed per full A100 => ~40 GPU-h.
 smoke=$($SSH "$HOST" "cd $ROOT/code/experiments/landscapes/cluster \
-  && sbatch -p gpu_test -t 00:30:00 --array=0 --export=ALL,MODE=smoke --parsable g2.sbatch")
-echo "smoke job $smoke (gpu_test); waiting"
+  && sbatch -t 00:30:00 --array=0 --export=ALL,MODE=smoke --parsable g2.sbatch")
+echo "smoke job $smoke (gpu_requeue); waiting"
 $SSH "$HOST" "until ! squeue -j $smoke -h -o %i | grep -q .; do sleep 30; done"
 if $SSH "$HOST" "grep -iE 'Traceback|Error|FAILED|assert' $ROOT/logs/g2-${smoke}_0.out"; then
   echo "FAIL: smoke errored, nothing submitted. See $ROOT/logs/g2-${smoke}_0.out" >&2

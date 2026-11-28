@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # §47 run array. One task = PACK runs on one full A100 (indices into g1_eqm.P2_GRID, 40 runs total).
 # Production submit:  sbatch --array=0-7%8 g2.sbatch
-# If gpu_requeue stalls, fall back to gpu_test in waves -- that partition caps SUBMITTED jobs at 2
-# per user, so an 8-task array is rejected there; send two single tasks at a time instead:
-#   sbatch -p gpu_test --array=0 g2.sbatch && sbatch -p gpu_test --array=1 g2.sbatch
+# gpu_test is NOT a fallback: its nodes carry the feature `a100-mig` and no `a100` feature at all
+# (gpu:nvidia_a100_3g.20gb slices only), so --constraint=a100 below is unsatisfiable there and
+# sbatch rejects any such job with "Requested node configuration is not available". Smoke tests
+# therefore also run on gpu_requeue, with a short --time so they backfill quickly.
 #SBATCH --job-name=g2
 #SBATCH --account=ydu_lab
 #SBATCH --partition=gpu_requeue
