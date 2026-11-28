@@ -1154,3 +1154,43 @@ There is **no replicate ceiling**: GB1 supplies one fitness estimate per genotyp
 - **Headroom for Phase 2 is 0.41 of walk-gain score** between the pairwise baseline and the oracle ceiling, versus 0.39 in §43 Phase 1 — comparable, on 8,187 centers instead of ~1,000, with a harder split (an unseen amino acid rather than an unseen subcube).
 - **Weak folds are informative, not noise.** K (0.14) and R (−0.03) resist both baselines; the strong folds (V 0.85, M 0.84, L 0.83) carry the mean. Phase 2 must report per-fold scores, since a mean can be bought by the easy folds alone.
 - **Limitation restated:** no replicate ceiling exists for GB1, so "on the curve" is measured against the noisy oracle only, and the top of the curve (0.976) is an idealization that no real measurement attains.
+
+## 47. Prospective G2: GB1 Phase 2, the label-free arm (registered 2026-11-28, before any model is trained on GB1)
+
+**What "label-free" means for a protein, and why.** In the Sudoku studies the label-free arm trains on the *support of valid objects* — boards drawn from the valid-grid distribution — and never sees solvedness. The protein analogue is therefore a generative density over the **support of viable genotypes**, never over fitness magnitudes. Concretely: train on the set of measured, above-floor genotypes (f ≥ 0.01 of wild-type, §45) in the training folds, with no fitness value attached to any of them. The regime is *viability known, fitness unknown* — the position of a protein engineer holding a sorted functional library without per-variant quantification.
+
+This replaces the external-MSA sketch in the §46 preview, which is now ruled out on arithmetic rather than judgement. The GB1 domain's Pfam family **PF01378** contains **24 proteins and 52 domain matches across 47 taxa** (InterPro, queried 2026-11-28). A Potts null over these four sites needs 80 fields plus 2,400 couplings; 52 sequences cannot identify it, so Neff/L ≪ 1 and any MSA-based null would measure alignment sparsity rather than landscape structure. An MSA arm is therefore not run, and its absence is a stated limitation: this experiment tests density-over-viability, not density-over-evolutionary-history.
+
+**Honest accounting of what the viability call costs.** Thresholding at 0.01 of wild-type uses the measured fitness, so the label-free arm is not information-free: it receives one bit per training genotype. This is exactly the information the Sudoku arm receives from the rules of Sudoku, and it is strictly less than the supervised arms receive. The comparison that matters is against a null given the *same* bit, which is the point of the Potts baseline below.
+
+**Training set.** 34,545 of 149,361 measured genotypes are above the floor (23.1%). Per fold the viable training set is 30,877 (C) to 33,418 (K) genotypes. The combined arm additionally sees fitness on all measured training genotypes, matching the §46 ridge baselines exactly.
+
+**Encoding.** Each genotype is a (21, 4, 4) one-hot image: cells 0–3 carry the four sites over 20 amino-acid channels, cells 4–15 are a padding channel. This reuses `fit.make(..., in_channels=21)` with `input_size=4, patch_size=1` unchanged, as §43 did for the 13-site cube.
+
+**Arms** (canonical EqM, `uncond=True`, as §40–§43):
+1. `direct` label-free (`eqm_only`) — the thesis claim.
+2. `dot` label-free (`eqm_only`) — the within-EqM control.
+3. `direct` combined, 4. `dot` combined — tests at 8× the data whether the §43 Phase 2 finding (the EqM term makes `direct` worse) replicates.
+
+Supervised-only is not run: §46's pairwise ridge is the fit reference, and §43 already reports the supervised arm.
+
+**Folds.** Five of the twelve evaluable folds, selected by a rule fixed here: the folds nearest the 10th, 30th, 50th, 70th and 90th percentiles of the §46 **pairwise** per-fold walk-gain score. That rule yields **K (0.14), C (0.47), W (0.62), I (0.80), M (0.84)** — 4,238 evaluable centers in total. Stratifying deliberately across baseline difficulty means a win bought entirely on easy folds is visible as such.
+
+**Two seeds** per arm × fold (40 runs). §43 Phase 2 ran one seed and its scores moved by up to 0.3 between checkpoints, which is why both this and the next item are registered.
+
+**Checkpoint selection by inner validation.** A random 10% of each fold's training genotypes is held in reserve. Among eval steps {5,000, 10,000, 20,000} the selected checkpoint is the one maximizing calibrated R² on that inner split. Nothing from the held-out fold enters the selection. EMA weights only.
+
+**Readout, identical for every predictor.** A density gives an energy, not a fitness, and the evolvability margin m = 0.05 is in wild-type units, so a scale must be fixed. For every arm and every null, f̂ is obtained by isotonic regression of fitness on −E, **fit on the inner split of the training folds only** and applied to the held-out fold. Using the same monotone readout everywhere keeps the metric identical across predictors; it is declared here because it is a choice, and because the label-free arm's fit axis depends on it.
+
+**Matched null: the exact Potts density.** A maximum-entropy pairwise model over the four categorical sites — 80 fields, 2,400 couplings, the same parameter count as the §46 pairwise ridge but trained on binary viability instead of fitness. Because the state space is only 160,000, it is fit by **exact** regularized maximum likelihood (the partition function is a finite sum, restricted to measured genotypes) rather than pseudo-likelihood. L2 penalty chosen on the inner split by held-in log-likelihood. An independent-site profile model (80 parameters) is reported alongside.
+
+**Primary outcome: evolvability prediction.** The walk-gain score of §46, paired per fold:
+1. `direct` label-free − Potts null.
+2. `direct` label-free − `dot` label-free.
+3. Each label-free arm − the §46 pairwise ridge (0.562).
+4. Combined − label-free, within each kind (the §43 replication).
+Per-fold differences are reported individually; a mean is reported only beside them. Seeds are averaged within an arm × fold cell before differencing.
+
+**Secondary: the §44 device.** Agreement with the viable support is measured label-free, as the AUROC of −E for viability on the held-out fold. Adding Gaussian noise to the Potts log-density sweeps that agreement and traces a curve of (agreement, walk-gain score); the question is whether EqM sits above it. This is secondary by the same reasoning as the §43 Phase 2 amendment: the primary interest is evolvability prediction itself.
+
+**Stated limitations, fixed in advance.** (i) The viability call and the fitness used for scoring come from the same assay, so the density null and the evaluation are not independent samples. (ii) Absence from the viable support conflates "measured and dead" with "unmeasured"; the partition function is restricted to measured genotypes to limit this, but it is not eliminated. (iii) GB1 has no replicate, so the oracle ceiling (0.976, §46) is an idealization.
