@@ -1,0 +1,862 @@
+{
+ "potts": {
+  "K": {
+   "fold": "K",
+   "n": 331,
+   "r2": 0.24700020064514094,
+   "walk_gain": -0.08762458545203466,
+   "beneficial": 0.4961554930001066,
+   "best_step": -0.013900690677168816,
+   "l2": 0.0001,
+   "inner_loglik": -10.973001480102539,
+   "train_nll": -0.8281965255737305,
+   "order": 2,
+   "viability_auroc": 0.9454739176523854
+  },
+  "C": {
+   "fold": "C",
+   "n": 763,
+   "r2": 0.2159027089466028,
+   "walk_gain": 0.20020915744187145,
+   "beneficial": 0.7719172311225979,
+   "best_step": 0.4671049364947892,
+   "l2": 0.0001,
+   "inner_loglik": -10.913110733032227,
+   "train_nll": -0.9033870697021484,
+   "order": 2,
+   "viability_auroc": 0.7455019504365574
+  },
+  "W": {
+   "fold": "W",
+   "n": 1902,
+   "r2": 0.07776593026645351,
+   "walk_gain": 0.20896233878670042,
+   "beneficial": 0.2489514881747083,
+   "best_step": 0.039614652214026956,
+   "l2": 0.0001,
+   "inner_loglik": -10.925436019897461,
+   "train_nll": -0.8521690368652344,
+   "order": 2,
+   "viability_auroc": 0.946408490291031
+  },
+  "I": {
+   "fold": "I",
+   "n": 585,
+   "r2": 0.13276023434809503,
+   "walk_gain": 0.21016550156367933,
+   "beneficial": 0.37085944873602483,
+   "best_step": 0.15045686318335919,
+   "l2": 0.0001,
+   "inner_loglik": -10.936918258666992,
+   "train_nll": -0.8485012054443359,
+   "order": 2,
+   "viability_auroc": 0.9412533246302224
+  },
+  "M": {
+   "fold": "M",
+   "n": 657,
+   "r2": 0.16014899508622416,
+   "walk_gain": 0.10448037469841209,
+   "beneficial": 0.43303786876110045,
+   "best_step": 0.026390367140409383,
+   "l2": 0.0001,
+   "inner_loglik": -10.951675415039062,
+   "train_nll": -0.8512611389160156,
+   "order": 2,
+   "viability_auroc": 0.9446585573731272
+  }
+ },
+ "profile": {
+  "K": {
+   "fold": "K",
+   "n": 331,
+   "r2": -0.00653486266525749,
+   "walk_gain": 0.1478395856104752,
+   "beneficial": 0.46960402251501354,
+   "best_step": 0.004228532357232071,
+   "l2": 0.0001,
+   "inner_loglik": -11.179932594299316,
+   "train_nll": -0.6009311676025391,
+   "order": 1,
+   "viability_auroc": 0.9081466758225124
+  },
+  "C": {
+   "fold": "C",
+   "n": 763,
+   "r2": 0.1082451264574581,
+   "walk_gain": 0.47905790113624414,
+   "beneficial": 0.7249524961031224,
+   "best_step": 0.420118921856044,
+   "l2": 0.001,
+   "inner_loglik": -11.117993354797363,
+   "train_nll": -0.662724494934082,
+   "order": 1,
+   "viability_auroc": 0.7570569906083006
+  },
+  "W": {
+   "fold": "W",
+   "n": 1902,
+   "r2": 0.15117412745658831,
+   "walk_gain": 0.5408109579725158,
+   "beneficial": 0.3708854627485315,
+   "best_step": 0.25463934634273777,
+   "l2": 0.0001,
+   "inner_loglik": -11.146795272827148,
+   "train_nll": -0.6153345108032227,
+   "order": 1,
+   "viability_auroc": 0.9384601881181476
+  },
+  "I": {
+   "fold": "I",
+   "n": 585,
+   "r2": 0.2532122871269763,
+   "walk_gain": 0.5939645717444565,
+   "beneficial": 0.48601493378945265,
+   "best_step": 0.24069367335795713,
+   "l2": 0.0001,
+   "inner_loglik": -11.14134407043457,
+   "train_nll": -0.6154985427856445,
+   "order": 1,
+   "viability_auroc": 0.9164646382135757
+  },
+  "M": {
+   "fold": "M",
+   "n": 657,
+   "r2": 0.24902769791534152,
+   "walk_gain": 0.6266618032020136,
+   "beneficial": 0.42259190782561346,
+   "best_step": 0.06614907733168503,
+   "l2": 0.0001,
+   "inner_loglik": -11.162957191467285,
+   "train_nll": -0.6161785125732422,
+   "order": 1,
+   "viability_auroc": 0.9211825263913395
+  }
+ },
+ "curve": [
+  {
+   "fold": "K",
+   "sigma": 0,
+   "seed": 0,
+   "walk_gain": -0.08760012633056911,
+   "r2": 0.24700020476007123,
+   "collapsed": false,
+   "viability_auroc": 0.9454739176523854
+  },
+  {
+   "fold": "K",
+   "sigma": 0.25,
+   "seed": 0,
+   "walk_gain": 0.13960876683868753,
+   "r2": 0.039983796532178206,
+   "collapsed": false,
+   "viability_auroc": 0.9263197127863348
+  },
+  {
+   "fold": "K",
+   "sigma": 0.25,
+   "seed": 1,
+   "walk_gain": 0.21288470598019138,
+   "r2": 0.09443210130857127,
+   "collapsed": false,
+   "viability_auroc": 0.9257827815619444
+  },
+  {
+   "fold": "K",
+   "sigma": 0.25,
+   "seed": 2,
+   "walk_gain": -0.1010353725431987,
+   "r2": 0.1260500619388738,
+   "collapsed": false,
+   "viability_auroc": 0.9262632956319566
+  },
+  {
+   "fold": "K",
+   "sigma": 0.5,
+   "seed": 0,
+   "walk_gain": -0.014099944090787955,
+   "r2": -0.05686963448642923,
+   "collapsed": false,
+   "viability_auroc": 0.8831549092413236
+  },
+  {
+   "fold": "K",
+   "sigma": 0.5,
+   "seed": 1,
+   "walk_gain": 0.045080359936870096,
+   "r2": -0.01707131352096458,
+   "collapsed": false,
+   "viability_auroc": 0.8841797132949929
+  },
+  {
+   "fold": "K",
+   "sigma": 0.5,
+   "seed": 2,
+   "walk_gain": -0.18509570914302942,
+   "r2": 0.06432158686537948,
+   "collapsed": false,
+   "viability_auroc": 0.8857206633056502
+  },
+  {
+   "fold": "K",
+   "sigma": 1,
+   "seed": 0,
+   "walk_gain": 0.008091408341276439,
+   "r2": -0.04343064072388514,
+   "collapsed": false,
+   "viability_auroc": 0.7846318380463605
+  },
+  {
+   "fold": "K",
+   "sigma": 1,
+   "seed": 1,
+   "walk_gain": 0.060172415139042874,
+   "r2": -0.015961581048887785,
+   "collapsed": false,
+   "viability_auroc": 0.7890770450476131
+  },
+  {
+   "fold": "K",
+   "sigma": 1,
+   "seed": 2,
+   "walk_gain": -0.041992463366385714,
+   "r2": 0.03780606820934629,
+   "collapsed": false,
+   "viability_auroc": 0.7936238545671623
+  },
+  {
+   "fold": "K",
+   "sigma": 2,
+   "seed": 0,
+   "walk_gain": -0.030401914833188288,
+   "r2": -0.0190868135971054,
+   "collapsed": false,
+   "viability_auroc": 0.6677557630381399
+  },
+  {
+   "fold": "K",
+   "sigma": 2,
+   "seed": 1,
+   "walk_gain": 0.09774523469569665,
+   "r2": -0.0013541020770115875,
+   "collapsed": false,
+   "viability_auroc": 0.6728135544730863
+  },
+  {
+   "fold": "K",
+   "sigma": 2,
+   "seed": 2,
+   "walk_gain": -0.07878212738732078,
+   "r2": 0.031176272942972205,
+   "collapsed": false,
+   "viability_auroc": 0.6793749857181974
+  },
+  {
+   "fold": "K",
+   "sigma": 4,
+   "seed": 0,
+   "walk_gain": -0.11431013989011837,
+   "r2": -0.005648871177284187,
+   "collapsed": false,
+   "viability_auroc": 0.5874513014740369
+  },
+  {
+   "fold": "K",
+   "sigma": 4,
+   "seed": 1,
+   "walk_gain": 0.15974866375142133,
+   "r2": 0.002846712877112356,
+   "collapsed": false,
+   "viability_auroc": 0.5923789590608984
+  },
+  {
+   "fold": "K",
+   "sigma": 4,
+   "seed": 2,
+   "walk_gain": -0.054377011033450336,
+   "r2": 0.020437399678393753,
+   "collapsed": false,
+   "viability_auroc": 0.5988058670225724
+  },
+  {
+   "fold": "C",
+   "sigma": 0,
+   "seed": 0,
+   "walk_gain": 0.20020915744187145,
+   "r2": 0.21590271313988652,
+   "collapsed": false,
+   "viability_auroc": 0.7455019504365574
+  },
+  {
+   "fold": "C",
+   "sigma": 0.25,
+   "seed": 0,
+   "walk_gain": 0.39735393315889317,
+   "r2": 0.21631228327843166,
+   "collapsed": false,
+   "viability_auroc": 0.7360111936127985
+  },
+  {
+   "fold": "C",
+   "sigma": 0.25,
+   "seed": 1,
+   "walk_gain": 0.5011446194778908,
+   "r2": 0.18002770179103345,
+   "collapsed": false,
+   "viability_auroc": 0.7345924196791698
+  },
+  {
+   "fold": "C",
+   "sigma": 0.25,
+   "seed": 2,
+   "walk_gain": 0.1485885464471,
+   "r2": 0.2426122745450222,
+   "collapsed": false,
+   "viability_auroc": 0.7375660298798422
+  },
+  {
+   "fold": "C",
+   "sigma": 0.5,
+   "seed": 0,
+   "walk_gain": 0.23208578411935216,
+   "r2": 0.1384159345015662,
+   "collapsed": false,
+   "viability_auroc": 0.7138406482256263
+  },
+  {
+   "fold": "C",
+   "sigma": 0.5,
+   "seed": 1,
+   "walk_gain": 0.2663367225626088,
+   "r2": 0.10793432564464778,
+   "collapsed": false,
+   "viability_auroc": 0.711647099367543
+  },
+  {
+   "fold": "C",
+   "sigma": 0.5,
+   "seed": 2,
+   "walk_gain": -0.04044194897020806,
+   "r2": 0.1545778546789478,
+   "collapsed": false,
+   "viability_auroc": 0.7155287777499192
+  },
+  {
+   "fold": "C",
+   "sigma": 1,
+   "seed": 0,
+   "walk_gain": 0.160082565105744,
+   "r2": 0.06434500331321535,
+   "collapsed": false,
+   "viability_auroc": 0.6606095013548334
+  },
+  {
+   "fold": "C",
+   "sigma": 1,
+   "seed": 1,
+   "walk_gain": 0.053003643702995734,
+   "r2": 0.04283563480392172,
+   "collapsed": false,
+   "viability_auroc": 0.65765130987372
+  },
+  {
+   "fold": "C",
+   "sigma": 1,
+   "seed": 2,
+   "walk_gain": -0.23377997848070214,
+   "r2": 0.09683237616471063,
+   "collapsed": false,
+   "viability_auroc": 0.6618218532470187
+  },
+  {
+   "fold": "C",
+   "sigma": 2,
+   "seed": 0,
+   "walk_gain": 0.1092447517791834,
+   "r2": 0.02169683175371162,
+   "collapsed": false,
+   "viability_auroc": 0.5949991365517047
+  },
+  {
+   "fold": "C",
+   "sigma": 2,
+   "seed": 1,
+   "walk_gain": 0.026414530928237603,
+   "r2": 0.004585356230368598,
+   "collapsed": false,
+   "viability_auroc": 0.5906650288839818
+  },
+  {
+   "fold": "C",
+   "sigma": 2,
+   "seed": 2,
+   "walk_gain": -0.03165744191675493,
+   "r2": 0.030981592183873086,
+   "collapsed": false,
+   "viability_auroc": 0.5972330887483877
+  },
+  {
+   "fold": "C",
+   "sigma": 4,
+   "seed": 0,
+   "walk_gain": 0.0041101436848310705,
+   "r2": 0.004275712215592531,
+   "collapsed": false,
+   "viability_auroc": 0.549312463561475
+  },
+  {
+   "fold": "C",
+   "sigma": 4,
+   "seed": 1,
+   "walk_gain": 0.011411133112715431,
+   "r2": -0.002910693968915856,
+   "collapsed": false,
+   "viability_auroc": 0.5439595246654201
+  },
+  {
+   "fold": "C",
+   "sigma": 4,
+   "seed": 2,
+   "walk_gain": -0.12135342912648217,
+   "r2": 0.009500448181862575,
+   "collapsed": false,
+   "viability_auroc": 0.5524289958524273
+  },
+  {
+   "fold": "W",
+   "sigma": 0,
+   "seed": 0,
+   "walk_gain": 0.20896473274701016,
+   "r2": 0.07776593145375954,
+   "collapsed": false,
+   "viability_auroc": 0.946408490291031
+  },
+  {
+   "fold": "W",
+   "sigma": 0.25,
+   "seed": 0,
+   "walk_gain": 0.41949559428780875,
+   "r2": 0.10199631687616029,
+   "collapsed": false,
+   "viability_auroc": 0.9307247390426594
+  },
+  {
+   "fold": "W",
+   "sigma": 0.25,
+   "seed": 1,
+   "walk_gain": 0.225554009523036,
+   "r2": 0.10105586538993239,
+   "collapsed": false,
+   "viability_auroc": 0.9313483331890183
+  },
+  {
+   "fold": "W",
+   "sigma": 0.25,
+   "seed": 2,
+   "walk_gain": 0.37433142655459917,
+   "r2": 0.09783078176832094,
+   "collapsed": false,
+   "viability_auroc": 0.9320656857141186
+  },
+  {
+   "fold": "W",
+   "sigma": 0.5,
+   "seed": 0,
+   "walk_gain": 0.3148479856675784,
+   "r2": 0.06967018113537027,
+   "collapsed": false,
+   "viability_auroc": 0.8881022635931551
+  },
+  {
+   "fold": "W",
+   "sigma": 0.5,
+   "seed": 1,
+   "walk_gain": 0.14886397928450398,
+   "r2": 0.06744237751736604,
+   "collapsed": false,
+   "viability_auroc": 0.8875128456635463
+  },
+  {
+   "fold": "W",
+   "sigma": 0.5,
+   "seed": 2,
+   "walk_gain": 0.14918344793249685,
+   "r2": 0.06377989841531062,
+   "collapsed": false,
+   "viability_auroc": 0.890979191069135
+  },
+  {
+   "fold": "W",
+   "sigma": 1,
+   "seed": 0,
+   "walk_gain": 0.19783585943427515,
+   "r2": 0.029534185407498303,
+   "collapsed": false,
+   "viability_auroc": 0.7848726876761537
+  },
+  {
+   "fold": "W",
+   "sigma": 1,
+   "seed": 1,
+   "walk_gain": -0.05050934224553858,
+   "r2": 0.026344116480878754,
+   "collapsed": false,
+   "viability_auroc": 0.7795945155455151
+  },
+  {
+   "fold": "W",
+   "sigma": 1,
+   "seed": 2,
+   "walk_gain": 0.05231916658067205,
+   "r2": 0.02565374522750241,
+   "collapsed": false,
+   "viability_auroc": 0.7914361918200373
+  },
+  {
+   "fold": "W",
+   "sigma": 2,
+   "seed": 0,
+   "walk_gain": 0.08070615934650245,
+   "r2": 0.008348773950922483,
+   "collapsed": false,
+   "viability_auroc": 0.6647574852875215
+  },
+  {
+   "fold": "W",
+   "sigma": 2,
+   "seed": 1,
+   "walk_gain": -0.05467079268453871,
+   "r2": 0.007852794876800684,
+   "collapsed": false,
+   "viability_auroc": 0.6573588564011428
+  },
+  {
+   "fold": "W",
+   "sigma": 2,
+   "seed": 2,
+   "walk_gain": -0.065059241452392,
+   "r2": 0.0070272999671543435,
+   "collapsed": false,
+   "viability_auroc": 0.6750003271450483
+  },
+  {
+   "fold": "W",
+   "sigma": 4,
+   "seed": 0,
+   "walk_gain": -0.02894997183943767,
+   "r2": 0.001694249524950342,
+   "collapsed": false,
+   "viability_auroc": 0.5843925640348149
+  },
+  {
+   "fold": "W",
+   "sigma": 4,
+   "seed": 1,
+   "walk_gain": -0.03257944735242209,
+   "r2": 0.002226057700724482,
+   "collapsed": false,
+   "viability_auroc": 0.5764830320304236
+  },
+  {
+   "fold": "W",
+   "sigma": 4,
+   "seed": 2,
+   "walk_gain": -0.0760577326089108,
+   "r2": 0.0018859310796901507,
+   "collapsed": false,
+   "viability_auroc": 0.5952317843548937
+  },
+  {
+   "fold": "I",
+   "sigma": 0,
+   "seed": 0,
+   "walk_gain": 0.21016550156367933,
+   "r2": 0.13276023400453962,
+   "collapsed": false,
+   "viability_auroc": 0.9412533246302224
+  },
+  {
+   "fold": "I",
+   "sigma": 0.25,
+   "seed": 0,
+   "walk_gain": 0.502358280074211,
+   "r2": 0.15375079767036726,
+   "collapsed": false,
+   "viability_auroc": 0.9247077447793169
+  },
+  {
+   "fold": "I",
+   "sigma": 0.25,
+   "seed": 1,
+   "walk_gain": 0.4190670355651587,
+   "r2": 0.15244966810789684,
+   "collapsed": false,
+   "viability_auroc": 0.9261915370261588
+  },
+  {
+   "fold": "I",
+   "sigma": 0.25,
+   "seed": 2,
+   "walk_gain": 0.4646411578378517,
+   "r2": 0.1682936486237423,
+   "collapsed": false,
+   "viability_auroc": 0.9228663995565081
+  },
+  {
+   "fold": "I",
+   "sigma": 0.5,
+   "seed": 0,
+   "walk_gain": 0.24785570007886895,
+   "r2": 0.10309611829615828,
+   "collapsed": false,
+   "viability_auroc": 0.8826800151107088
+  },
+  {
+   "fold": "I",
+   "sigma": 0.5,
+   "seed": 1,
+   "walk_gain": 0.37353830681984723,
+   "r2": 0.08835107282516208,
+   "collapsed": false,
+   "viability_auroc": 0.8853963055414173
+  },
+  {
+   "fold": "I",
+   "sigma": 0.5,
+   "seed": 2,
+   "walk_gain": 0.3313666464358738,
+   "r2": 0.10129595576972628,
+   "collapsed": false,
+   "viability_auroc": 0.879537411516347
+  },
+  {
+   "fold": "I",
+   "sigma": 1,
+   "seed": 0,
+   "walk_gain": 0.028107797430078248,
+   "r2": 0.03635502585792494,
+   "collapsed": false,
+   "viability_auroc": 0.7830579256110959
+  },
+  {
+   "fold": "I",
+   "sigma": 1,
+   "seed": 1,
+   "walk_gain": 0.12266202791572753,
+   "r2": 0.025284420080279535,
+   "collapsed": false,
+   "viability_auroc": 0.7841594412735018
+  },
+  {
+   "fold": "I",
+   "sigma": 1,
+   "seed": 2,
+   "walk_gain": 0.0660113138379152,
+   "r2": 0.04409588958344224,
+   "collapsed": false,
+   "viability_auroc": 0.7775154035971272
+  },
+  {
+   "fold": "I",
+   "sigma": 2,
+   "seed": 0,
+   "walk_gain": 0.0002486088023738496,
+   "r2": 0.006982450841494403,
+   "collapsed": false,
+   "viability_auroc": 0.6673615077764015
+  },
+  {
+   "fold": "I",
+   "sigma": 2,
+   "seed": 1,
+   "walk_gain": -0.04570094043517735,
+   "r2": 0.005408097518060928,
+   "collapsed": false,
+   "viability_auroc": 0.6652116059080857
+  },
+  {
+   "fold": "I",
+   "sigma": 2,
+   "seed": 2,
+   "walk_gain": 0.047913423023878514,
+   "r2": 0.014468232775840528,
+   "collapsed": false,
+   "viability_auroc": 0.6603983176223193
+  },
+  {
+   "fold": "I",
+   "sigma": 4,
+   "seed": 0,
+   "walk_gain": 0.022808893379997395,
+   "r2": 0.001382262653939259,
+   "collapsed": false,
+   "viability_auroc": 0.5883884408037532
+  },
+  {
+   "fold": "I",
+   "sigma": 4,
+   "seed": 1,
+   "walk_gain": -0.04777730208140931,
+   "r2": 0.0018998774033436305,
+   "collapsed": false,
+   "viability_auroc": 0.585204731392272
+  },
+  {
+   "fold": "I",
+   "sigma": 4,
+   "seed": 2,
+   "walk_gain": 0.038971789006345826,
+   "r2": 0.005685886509962379,
+   "collapsed": false,
+   "viability_auroc": 0.5810454539408567
+  },
+  {
+   "fold": "M",
+   "sigma": 0,
+   "seed": 0,
+   "walk_gain": 0.10448037469841209,
+   "r2": 0.16014899591101173,
+   "collapsed": false,
+   "viability_auroc": 0.9446585573731272
+  },
+  {
+   "fold": "M",
+   "sigma": 0.25,
+   "seed": 0,
+   "walk_gain": 0.2732292601264513,
+   "r2": 0.19506322367796192,
+   "collapsed": false,
+   "viability_auroc": 0.926912736624899
+  },
+  {
+   "fold": "M",
+   "sigma": 0.25,
+   "seed": 1,
+   "walk_gain": 0.5473982414384704,
+   "r2": 0.17177284124540393,
+   "collapsed": false,
+   "viability_auroc": 0.9292248572026676
+  },
+  {
+   "fold": "M",
+   "sigma": 0.25,
+   "seed": 2,
+   "walk_gain": 0.5921815158408712,
+   "r2": 0.17767874001919548,
+   "collapsed": false,
+   "viability_auroc": 0.9287513083525225
+  },
+  {
+   "fold": "M",
+   "sigma": 0.5,
+   "seed": 0,
+   "walk_gain": 0.30178836236272205,
+   "r2": 0.11867383533687881,
+   "collapsed": false,
+   "viability_auroc": 0.8812660366637758
+  },
+  {
+   "fold": "M",
+   "sigma": 0.5,
+   "seed": 1,
+   "walk_gain": 0.3778996025980367,
+   "r2": 0.09636994946172073,
+   "collapsed": false,
+   "viability_auroc": 0.8888354914919705
+  },
+  {
+   "fold": "M",
+   "sigma": 0.5,
+   "seed": 2,
+   "walk_gain": 0.4821391518072295,
+   "r2": 0.0941523482359703,
+   "collapsed": false,
+   "viability_auroc": 0.8852739316367116
+  },
+  {
+   "fold": "M",
+   "sigma": 1,
+   "seed": 0,
+   "walk_gain": 0.14591409698955726,
+   "r2": 0.05069327656852696,
+   "collapsed": false,
+   "viability_auroc": 0.7754001315828822
+  },
+  {
+   "fold": "M",
+   "sigma": 1,
+   "seed": 1,
+   "walk_gain": 0.28873525538803807,
+   "r2": 0.03702265755032841,
+   "collapsed": false,
+   "viability_auroc": 0.7908952869403989
+  },
+  {
+   "fold": "M",
+   "sigma": 1,
+   "seed": 2,
+   "walk_gain": -0.032739727648572504,
+   "r2": 0.025496255484849573,
+   "collapsed": false,
+   "viability_auroc": 0.7826518436556117
+  },
+  {
+   "fold": "M",
+   "sigma": 2,
+   "seed": 0,
+   "walk_gain": 0.12275978516297588,
+   "r2": 0.01659823041470032,
+   "collapsed": false,
+   "viability_auroc": 0.6570684679565777
+  },
+  {
+   "fold": "M",
+   "sigma": 2,
+   "seed": 1,
+   "walk_gain": 0.12311059272415861,
+   "r2": 0.010146285828713464,
+   "collapsed": false,
+   "viability_auroc": 0.6753093692993212
+  },
+  {
+   "fold": "M",
+   "sigma": 2,
+   "seed": 2,
+   "walk_gain": 0.00483192850023934,
+   "r2": 0.00707593744815338,
+   "collapsed": false,
+   "viability_auroc": 0.6651084811148659
+  },
+  {
+   "fold": "M",
+   "sigma": 4,
+   "seed": 0,
+   "walk_gain": 0.0417866047859459,
+   "r2": 0.00754270674689439,
+   "collapsed": false,
+   "viability_auroc": 0.5782335745686175
+  },
+  {
+   "fold": "M",
+   "sigma": 4,
+   "seed": 1,
+   "walk_gain": 0.08984871107956169,
+   "r2": 0.0022216188866994724,
+   "collapsed": false,
+   "viability_auroc": 0.5956937258889321
+  },
+  {
+   "fold": "M",
+   "sigma": 4,
+   "seed": 2,
+   "walk_gain": 0.07624930798218,
+   "r2": 0.00037092313899833584,
+   "collapsed": false,
+   "viability_auroc": 0.5859720685427195
+  }
+ ],
+ "mean": {
+  "potts": 0.1272,
+  "profile": 0.4777
+ }
+}

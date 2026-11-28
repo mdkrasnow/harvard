@@ -21,6 +21,7 @@ import sys
 import time
 
 import numpy as np
+from scipy.special import logsumexp
 from scipy.stats import spearmanr
 from sklearn.isotonic import IsotonicRegression
 
@@ -40,6 +41,7 @@ P2_GRID = [dict(kind=k, objective=o, fold=v, seed=s)
 P2_SIZE, P2_STEPS, P2_EVALS, P2_EMA, P2_LR = (6, 256), 20000, (5000, 10000, 20000), 0.999, 1e-4
 INNER_FRAC, SPLIT_SEED = 0.1, 20261128
 POTTS_L2, POTTS_STEPS, POTTS_LR = (1e-4, 1e-3, 1e-2, 1e-1, 1.0), 1000, 0.1
+POTTS_CV_GROUPS = 4  # cross-residue penalty selection, matching the §46 ridge (§47 amendment)
 NOISE_SIGMAS, NOISE_SEEDS = (0, 0.25, 0.5, 1, 2, 4), (0, 1, 2)
 
 
@@ -126,19 +128,31 @@ def potts_score(viable, support, l2, order=2, steps=POTTS_STEPS, lr=POTTS_LR, de
         return score(torch.arange(160000, device=device)).cpu().numpy(), float(nll)
 
 
-def potts(F, fold, order=2, l2s=POTTS_L2, **kw):
-    """Fit the null for one fold, choosing the L2 penalty by held-in log-likelihood of the inner
-    split's viable genotypes. Returns (log-density over all genotypes, chosen l2)."""
-    train, inner, viable = split(F, fold)
-    iv = inner[F[inner] >= FLOOR]
+def potts(F, fold, order=2, l2s=POTTS_L2, cv_groups=POTTS_CV_GROUPS, **kw):
+    """Fit the null for one fold. The L2 penalty is chosen by cross-residue CV *within* the training
+    folds: groups of site-39 residues are held out and scored by the held-out residues' viable
+    log-likelihood. This matches the §46 ridge, whose penalty comes from GroupKFold grouped on site 39.
+    Selecting on a random inner split instead leaves the 2,400 couplings under-regularized for the
+    unseen-residue shift the model is actually evaluated under (§47 amendment, 2026-11-28).
+
+    Returns (log-density over all 160,000 genotypes, info)."""
+    train, _, viable = split(F, fold)
+    s39 = (np.arange(160000)//SITE39) % 20
+    groups = np.array_split(np.random.default_rng(SPLIT_SEED).permutation(np.unique(s39[train])),
+                            cv_groups)
     best = (-np.inf, l2s[0])
     for l2 in l2s:
-        s, _ = potts_score(viable, train, l2, order=order, **kw)
-        ll = float(s[iv].mean()-np.log(np.exp(s[train]-s[train].max()).sum())-s[train].max())
+        ll = 0.0
+        for g in groups:
+            held = np.isin(s39, g)
+            s, _ = potts_score(viable[~held[viable]], train[~held[train]], l2, order=order, **kw)
+            hv, hs = viable[held[viable]], train[held[train]]
+            ll += float(s[hv].mean()-logsumexp(s[hs])+np.log(len(hs)))
         if ll > best[0]:
             best = (ll, l2)
     s, nll = potts_score(viable, train, best[1], order=order, **kw)
-    return s, dict(l2=best[1], inner_loglik=best[0], train_nll=nll, order=order)
+    return s, dict(l2=best[1], cv_loglik=best[0]/cv_groups, train_nll=nll, order=order,
+                   cv_groups=cv_groups)
 
 
 def p2_train(cfg, F, run_dir, device, steps=P2_STEPS, evals=P2_EVALS, size=P2_SIZE, stop_at=None):
@@ -278,7 +292,8 @@ def p2_analyze(root, data_dir):
     F = gb1.load(data_dir)
     folds = gb1.Folds(F)
     res = dict(protocol='spec §47', folds=list(P2_FOLDS), arms=[list(a) for a in P2_ARMS],
-               seeds=list(P2_SEEDS), runs={})
+               seeds=list(P2_SEEDS))
+    runs = {}
     nulls, curve = fit_nulls(F, folds, save_to=root)
 
     for cfg in P2_GRID:  # EqM arms: select the eval step by inner-split calibrated R²
@@ -287,28 +302,38 @@ def p2_analyze(root, data_dir):
             print('MISSING', p2_name(cfg), flush=True)
             continue
         _, inner, _ = split(F, cfg['fold'])
-        pick = None
+        nodes = folds.cubes[AA.index(cfg['fold'])][0]
+        alive = (F[nodes] >= FLOOR) & ~np.isnan(F[nodes])
+        pick, last = None, None
         for step in P2_EVALS:
             p = d/f'energy-{step:07d}.npz'
             if not p.exists():
                 continue
             e = np.load(p)['ema']
-            fh = readout(e[inner], F[inner], e)
+            last = (step, e)
+            try:  # nothing supervises the sign of a label-free energy; a collapse here is a result
+                fh = readout(e[inner], F[inner], e)
+            except ValueError:
+                print('COLLAPSED', p2_name(cfg), step, flush=True)
+                continue
             r2 = float(1-np.var(fh[inner]-F[inner])/np.var(F[inner]))
             if pick is None or r2 > pick[0]:
                 pick = (r2, step, fh, e)
-        assert pick is not None, f'no eval dumps in {d}'
-        r = score_one(F, folds, cfg['fold'], pick[2])
-        nodes = folds.cubes[AA.index(cfg['fold'])][0]
-        r.update(step=pick[1], inner_r2=pick[0], **cfg,
-                 viability_auroc=auroc(-pick[3][nodes],
-                                       (F[nodes] >= FLOOR) & ~np.isnan(F[nodes])))
-        res['runs'][p2_name(cfg)] = r
+        assert last is not None, f'no eval dumps in {d}'
+        if pick is None:  # every checkpoint's energy is non-monotone in fitness: no ranking ability
+            r = dict(fold=cfg['fold'], n=0, walk_gain=0.0, r2=0.0, collapsed=True, step=last[0],
+                     inner_r2=0.0)
+            r.update(cfg, viability_auroc=auroc(-last[1][nodes], alive))
+        else:
+            r = score_one(F, folds, cfg['fold'], pick[2])
+            r.update(step=pick[1], inner_r2=pick[0], collapsed=False, **cfg,
+                     viability_auroc=auroc(-pick[3][nodes], alive))
+        runs[p2_name(cfg)] = r
         print(p2_name(cfg), 'step %d walk %.3f r2 %+.3f' % (r['step'], r['walk_gain'], r['r2']), flush=True)
 
     def cell(kind, obj, v):  # seeds averaged within an arm × fold cell, as registered
-        w = [res['runs'][p2_name(dict(kind=kind, objective=obj, fold=v, seed=s))]['walk_gain']
-             for s in P2_SEEDS if p2_name(dict(kind=kind, objective=obj, fold=v, seed=s)) in res['runs']]
+        w = [runs[p2_name(dict(kind=kind, objective=obj, fold=v, seed=s))]['walk_gain']
+             for s in P2_SEEDS if p2_name(dict(kind=kind, objective=obj, fold=v, seed=s)) in runs]
         return float(np.mean(w)) if w else None
 
     pw = {f['fold']: f['walk_gain'] for f in json.loads((HERE/'g1-results.json').read_text())['pairwise']['folds']}
@@ -330,7 +355,7 @@ def p2_analyze(root, data_dir):
                 per[v] = round(a-b, 4)
         comp[name] = dict(per_fold=per, mean=round(float(np.mean(list(per.values()))), 4) if per else None,
                           n_folds=len(per), all_same_sign=bool(per) and len(set(np.sign(list(per.values())))) == 1)
-    res.update(nulls, curve=curve, comparisons=comp)
+    res.update(nulls, runs=runs, curve=curve, comparisons=comp)
     res['pairwise_ridge'] = pw
     out.write_text(json.dumps(res, indent=1))
     print(json.dumps(comp, indent=1))

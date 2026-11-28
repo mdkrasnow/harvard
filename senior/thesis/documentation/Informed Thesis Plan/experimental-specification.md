@@ -1194,3 +1194,20 @@ Per-fold differences are reported individually; a mean is reported only beside t
 **Secondary: the §44 device.** Agreement with the viable support is measured label-free, as the AUROC of −E for viability on the held-out fold. Adding Gaussian noise to the Potts log-density sweeps that agreement and traces a curve of (agreement, walk-gain score); the question is whether EqM sits above it. This is secondary by the same reasoning as the §43 Phase 2 amendment: the primary interest is evolvability prediction itself.
 
 **Stated limitations, fixed in advance.** (i) The viability call and the fitness used for scoring come from the same assay, so the density null and the evaluation are not independent samples. (ii) Absence from the viable support conflates "measured and dead" with "unmeasured"; the partition function is restricted to measured genotypes to limit this, but it is not eliminated. (iii) GB1 has no replicate, so the oracle ceiling (0.976, §46) is an idealization.
+
+**§47 amendment (2026-11-28, before any EqM model is trained): the null's penalty is selected under the shift it is evaluated under.**
+
+The registration said the Potts L2 penalty is "chosen on the inner split by held-in log-likelihood". Running the nulls exposed that as a defect in the comparison rather than a tuning detail. The inner split is a random 10% of the training genotypes, so it shares every site-39 residue with the training set and never tests transfer to an unseen residue. Selecting on it drove the penalty to the bottom of the grid (1e-4) in 9 of 10 fits, leaving 2,400 couplings under-regularized for exactly the shift the model is scored under. §46's ridge baselines do not have this problem: their penalty comes from `GroupKFold` grouped on the site-39 residue. Comparing a null tuned in-distribution against baselines tuned across residues is not a fair contest, and the direction of the unfairness favours the EqM arms.
+
+**Amended procedure.** The L2 penalty is chosen by cross-residue cross-validation *within* the training folds: the 19 training residues are split into 4 groups, each group is held out in turn, and the penalty maximizing the held-out residues' viable log-likelihood (normalized over the held-out support) is selected. Nothing from the evaluation fold enters. This matches the §46 ridge exactly. The profile null is selected the same way.
+
+**Pre-amendment outcome, disclosed** (`experiments/landscapes/g2-nulls-registered.json`, the registered protocol, kept unmodified):
+
+| Null | Walk-gain (mean over the 5 folds) | Viability AUROC |
+|---|---:|---:|
+| Profile, 80 parameters | 0.478 | 0.921 |
+| Potts, 2,480 parameters | 0.127 | 0.945 |
+
+The pairwise null beat the independent-site null at the objective it was trained on and lost by 0.35 of walk-gain score at predicting evolvability — the signature of a penalty chosen for the wrong distribution. Both numbers are superseded by the amended fit; the pre-amendment file is retained so the change is auditable.
+
+**Consequence for the primary outcome.** The bar the label-free EqM arms must clear is the **stronger of the two pre-registered nulls**, not the Potts alone. Both were registered (the profile as a reported reference), so taking the maximum is not post-hoc selection; reporting only the weaker one would be.
