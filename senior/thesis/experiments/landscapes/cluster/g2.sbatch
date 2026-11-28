@@ -36,10 +36,15 @@ if [[ $MODE == smoke ]]; then
   python g1_eqm.py --p2-smoke "$ROOT/gb1"
   exit $?
 fi
+# Pin packed runs round-robin across whatever GPUs this allocation actually got: torch takes
+# device 0 of CUDA_VISIBLE_DEVICES, so without this a --gres=gpu:N job would idle N-1 of them.
+# Identity on a single-GPU allocation, so this is correct on both partitions.
+ngpu=$(nvidia-smi -L | wc -l)
 pids=()
 for ((j = 0; j < PACK; j++)); do
   idx=$(( ${SLURM_ARRAY_TASK_ID:-0} * PACK + j ))
-  python g1_eqm.py --p2-run "$idx" "$ROOT/g2-runs" "$ROOT/gb1" > >(sed -u "s/^/[$idx] /") 2>&1 &
+  CUDA_VISIBLE_DEVICES=$(( j % ngpu )) \
+    python g1_eqm.py --p2-run "$idx" "$ROOT/g2-runs" "$ROOT/gb1" > >(sed -u "s/^/[$idx] /") 2>&1 &
   pids+=($!)
 done
 # SLURM delivers SIGTERM (preemption) to every process in the job; each run checkpoints and exits.

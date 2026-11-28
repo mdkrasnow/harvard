@@ -129,6 +129,20 @@
   "partition": "gpu_requeue",
   "purpose": "\u00a747 Phase 2: 40 EqM runs (4 arms x 5 folds x 2 seeds), 5 packed per A100, 2h allocations w/ requeue-resume",
   "submitted": "2026-11-28",
+  "outcome": "CANCELLED: pending 2h on gpu_requeue with no computable start time; gpu_test gave a concrete slot, so the whole grid moved there (uniform MIG, never a mix, to keep hardware out of a paired comparison)"
+ },
+ {
+  "job_id": "64551416",
+  "partition": "gpu_test",
+  "purpose": "\u00a747 Phase 2 runs 0-19 (direct/dot eqm_only), 4 MIG slices x 5 packed",
+  "submitted": "2026-11-28",
+  "outcome": "SUBMITTED"
+ },
+ {
+  "job_id": "64551422",
+  "partition": "gpu_test",
+  "purpose": "\u00a747 Phase 2 runs 20-39 (direct/dot combined), 4 MIG slices x 5 packed",
+  "submitted": "2026-11-28",
   "outcome": "SUBMITTED"
  }
 ]
