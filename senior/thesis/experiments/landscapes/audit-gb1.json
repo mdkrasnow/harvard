@@ -1,0 +1,22 @@
+{
+ "dataset": "GB1 (Wu et al. 2016, I20fit)",
+ "genotypes": 160000,
+ "measured": 149361,
+ "measured_fraction": 0.93350625,
+ "neighbors_per_genotype": 76,
+ "complete_neighborhoods": 27002,
+ "complete_fraction_of_measured": 0.18078347091945018,
+ "partial": {
+  "70": 138574,
+  "60": 145788,
+  "50": 147997
+ },
+ "wt_fitness": 1.0,
+ "median_fitness_of_complete": 0.0037612213717049996,
+ "fraction_at_zero": 0.005407006888378639,
+ "fraction_below_floor": 0.7144285608473446,
+ "mean_beneficial_fraction": 0.0889178774281827,
+ "centers_with_an_improving_neighbor": 22233,
+ "usable_centers": 7664,
+ "verdict": "usable"
+}

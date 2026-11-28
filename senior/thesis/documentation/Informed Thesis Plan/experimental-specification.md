@@ -1085,3 +1085,28 @@ The question is how well each model predicts evolvability, not whether its lands
 - **`direct` still shows no advantage over `dot`** on any landscape measure, in any study so far.
 
 **Consequence for the protein campaign.** This is the first result that is not fully explained by a per-example quantity. It makes the label-free protein arm the experiment worth funding: train generatively on a natural sequence family and ask whether the EqM landscape predicts evolvability better than a Potts/profile model at matched sequence-likelihood agreement, which is the protein analogue of this exact test. The supervised and combined arms are not worth scaling: §41 and §43 both found them explained by, or worse than, their fit.
+
+## 45. Main-dataset audit against the evolvability metric (2026-11-27)
+
+**Why.** `dataset-assessment.md` chose TrpB and GB1 as the core datasets for a different question ("predict function and local neighborhoods") and recorded that the post-pilot selection needed "a focused audit, scoped by the metric". §43 now fixes the metric, so the audit can be run. A dataset is usable only if enough genotypes have a **fully measured** one-step neighborhood, sit above the assay floor, and have an improvement available. `experiments/landscapes/audit.py`, with a self-test on a synthetic landscape.
+
+**GB1** (Wu et al. 2016, `I20fit`, wild-type VDGV = 1; 4 sites × 20 amino acids = 160,000 genotypes, 76 neighbors each). The usable count reproduces the published 149,361 exactly, which pins provenance.
+
+| Quantity | Value |
+|---|---:|
+| Measured | 149,361 of 160,000 (93.4%) |
+| **All 76 neighbors measured** | **27,002** (18.1% of measured) |
+| ≥ 70 of 76 neighbors measured | 138,574 |
+| Median fitness of complete-neighborhood centers | 0.0038 |
+| **Below 1% of wild-type (the floor)** | **71.4%** |
+| Mean beneficial fraction (margin 5% of wild-type) | 0.089 |
+| Centers with at least one improving neighbor | 22,233 |
+| **Usable centers (above floor and improvable)** | **7,664** |
+
+- **Verdict: usable.** 7,664 usable starting genotypes is an order of magnitude more than the Poelwijk pilot's evaluation set, and the complete neighborhoods are exact, not imputed.
+- **The dominant hazard is the floor, not coverage.** Nearly three quarters of complete-neighborhood centers are effectively dead. A model can score well on the pooled landscape by sorting dead from alive while saying nothing about evolvability among functional variants. **Any GB1 evolvability analysis must be restricted to the above-floor set and must report that restriction**, exactly as §43's reliable-fold rule does for Poelwijk.
+- Completeness falls off a cliff by design: 93.4% of genotypes are measured, but requiring all 76 neighbors keeps only 18.1%. The partial-neighborhood counts are recorded so a relaxed rule (for example ≥ 70 of 76, with the walk restricted to measured neighbors) can be registered later if 7,664 proves too few.
+
+**TrpB:** not yet audited. The primary Caltech archive separates measured from KNN-imputed variants, and the imputed ones must be excluded from ground truth, so its audit needs the primary tables rather than the FLIP2 repackaging. Deferred.
+
+**Consequence.** GB1 can carry the main evolvability experiment. Combined with §44, the experiment worth running is the **label-free arm**: train generatively on a natural sequence family, then test the landscape against a Potts/profile null at matched sequence-likelihood agreement. The supervised and combined arms are not worth scaling (§41, §43).
