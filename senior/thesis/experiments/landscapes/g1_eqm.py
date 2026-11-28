@@ -16,6 +16,7 @@ thing for a density and for a regression.
     python g1_eqm.py --p2-analyze OUTDIR DATA     # -> g2-results.json
 """
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -472,8 +473,16 @@ if __name__ == '__main__':
         i = a.index('--p2-run')
         cfg = P2_GRID[int(a[i+1])]
         print(json.dumps(cfg), flush=True)
-        print(p2_train(cfg, gb1.load(a[i+3]), Path(a[i+2])/p2_name(cfg),
-                       'cuda' if __import__('torch').cuda.is_available() else 'cpu'))
+        # Falling back to CPU silently is worse than failing: a CPU run is ~60x slower (0.13 vs 7.49
+        # steps/s), so it never finishes, and it would put CPU- and GPU-trained runs in the same
+        # grid -- a hardware term inside a paired comparison. A mispinned CUDA_VISIBLE_DEVICES is
+        # exactly how that happens, so demand a GPU unless the caller opts out explicitly.
+        cuda = __import__('torch').cuda.is_available()
+        assert cuda or os.environ.get('G2_ALLOW_CPU'), (
+            'no CUDA visible (CUDA_VISIBLE_DEVICES='
+            f"{os.environ.get('CUDA_VISIBLE_DEVICES', 'unset')!r}); "
+            'set G2_ALLOW_CPU=1 to train on CPU deliberately')
+        print(p2_train(cfg, gb1.load(a[i+3]), Path(a[i+2])/p2_name(cfg), 'cuda' if cuda else 'cpu'))
     elif '--p2-analyze' in a:
         i = a.index('--p2-analyze')
         p2_analyze(a[i+1], a[i+2])

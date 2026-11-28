@@ -136,12 +136,26 @@
   "partition": "gpu_test",
   "purpose": "\u00a747 Phase 2 runs 0-19 (direct/dot eqm_only), 4 MIG slices x 5 packed",
   "submitted": "2026-11-28",
-  "outcome": "SUBMITTED"
+  "outcome": "CANCELLED after ~10 min: nvidia-smi -L | wc -l counted MIG sub-lines, so ngpu=7 on a 4-slice node and 6 of 20 runs got CUDA_VISIBLE_DEVICES=4..6, which silently fell back to CPU. Runs discarded, not resumed."
  },
  {
   "job_id": "64551422",
   "partition": "gpu_test",
   "purpose": "\u00a747 Phase 2 runs 20-39 (direct/dot combined), 4 MIG slices x 5 packed",
+  "submitted": "2026-11-28",
+  "outcome": "CANCELLED after ~10 min: nvidia-smi -L | wc -l counted MIG sub-lines, so ngpu=7 on a 4-slice node and 6 of 20 runs got CUDA_VISIBLE_DEVICES=4..6, which silently fell back to CPU. Runs discarded, not resumed."
+ },
+ {
+  "job_id": "64558709",
+  "partition": "gpu_test",
+  "purpose": "\u00a747 Phase 2 runs 0-19, 4 MIG slices x 5 packed, MIG-UUID pinning verified",
+  "submitted": "2026-11-28",
+  "outcome": "RUNNING"
+ },
+ {
+  "job_id": "64558712",
+  "partition": "gpu_test",
+  "purpose": "\u00a747 Phase 2 runs 20-39, 4 MIG slices x 5 packed",
   "submitted": "2026-11-28",
   "outcome": "SUBMITTED"
  }

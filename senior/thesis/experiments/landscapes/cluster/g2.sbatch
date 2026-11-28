@@ -36,14 +36,20 @@ if [[ $MODE == smoke ]]; then
   python g1_eqm.py --p2-smoke "$ROOT/gb1"
   exit $?
 fi
-# Pin packed runs round-robin across whatever GPUs this allocation actually got: torch takes
-# device 0 of CUDA_VISIBLE_DEVICES, so without this a --gres=gpu:N job would idle N-1 of them.
-# Identity on a single-GPU allocation, so this is correct on both partitions.
-ngpu=$(nvidia-smi -L | wc -l)
+# Pin packed runs round-robin across the devices this allocation actually got: torch takes device 0
+# of CUDA_VISIBLE_DEVICES, so without pinning a --gres=gpu:N job would idle N-1 of them.
+# MIG devices CANNOT be selected by numeric index -- `CUDA_VISIBLE_DEVICES=4` on a 4-slice
+# allocation reports is_available()==False -- so address them by MIG-UUID and fall back to numeric
+# indices only on non-MIG hardware. `nvidia-smi -L | wc -l` is wrong here: it counts MIG sub-lines
+# as well as parent GPUs (3 GPUs + 4 slices = 7), which silently routed runs to nonexistent devices.
+mapfile -t DEVS < <(nvidia-smi -L | sed -n 's/.*(UUID: \(MIG-[0-9a-f-]*\)).*/\1/p')
+if ((${#DEVS[@]} == 0)); then mapfile -t DEVS < <(nvidia-smi -L | sed -n 's/^GPU \([0-9][0-9]*\):.*/\1/p'); fi
+echo "DEVICES ${#DEVS[@]}: ${DEVS[*]}  (SLURM_GPUS_ON_NODE=${SLURM_GPUS_ON_NODE:-unset})"
+((${#DEVS[@]} > 0)) || { echo "FATAL: no GPU devices visible"; exit 1; }
 pids=()
 for ((j = 0; j < PACK; j++)); do
   idx=$(( ${SLURM_ARRAY_TASK_ID:-0} * PACK + j ))
-  CUDA_VISIBLE_DEVICES=$(( j % ngpu )) \
+  CUDA_VISIBLE_DEVICES=${DEVS[$(( j % ${#DEVS[@]} ))]} \
     python g1_eqm.py --p2-run "$idx" "$ROOT/g2-runs" "$ROOT/gb1" > >(sed -u "s/^/[$idx] /") 2>&1 &
   pids+=($!)
 done
