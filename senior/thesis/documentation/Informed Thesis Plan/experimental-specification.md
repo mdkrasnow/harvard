@@ -1239,3 +1239,44 @@ The 2,480-parameter Potts beats the 80-parameter profile on held-out-*residue* v
 **Why this matters beyond the null.** Cross-residue CV *prefers* those couplings — it keeps them at minimal penalty and they raise held-out-residue likelihood on every fold — while they degrade evolvability prediction on every fold. Likelihood and landscape geometry come apart inside the baseline, with opposite signs and no fold disagreeing. This is the thesis's central fit-versus-landscape distinction appearing before any EqM model has been trained, and it is the strongest available evidence that the §46 metric is not a repackaging of goodness of fit: the better density is the worse landscape. It also means a model cannot reach a good walk-gain score by improving its fit to the viable support alone, which is precisely the failure mode the §44 device was built to detect.
 
 **The bar.** Per the amendment, the label-free EqM arms must clear the stronger pre-registered null: **profile, mean walk-gain 0.469**, and per fold K 0.144 / C 0.463 / W 0.542 / I 0.566 / M 0.627. The supervised reference remains §46's pairwise ridge at 0.562 against an oracle ceiling of 0.976.
+
+**§47 Phase 2 outcome (2026-11-28): the label-free arms do not clear the bar, and the readout is the binding constraint.**
+
+The registered grid ran complete: 4 arms × 5 folds × 2 seeds = 40 runs, all to 20,000 steps (`gpu_test`, jobs 64558709/64558712, 1:26:50 and 1:51:35; eval dumps at 5k/10k/20k present in every run). Analysis `64600755`. Results in `experiments/landscapes/g2-results.json`.
+
+Throughout, *walk-gain score* is Spearman ρ between predicted and true adaptive-walk gain over a fold's centers — a rank correlation, not a fitness gain. Per-fold cells are seed means; the eval step is chosen per run on the inner split by calibrated r², as registered.
+
+| Arm | K | C | W | I | M | **mean ρ** | mean r² | mean viability AUROC |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `direct` label-free | 0.000 | 0.128 | 0.134 | 0.106 | 0.276 | **0.129** | 0.011 | 0.653 |
+| `dot` label-free | 0.000 | 0.254 | 0.000 | 0.000 | 0.133 | **0.077** | 0.001 | 0.643 |
+| `direct` combined | −0.097 | 0.621 | 0.682 | 0.768 | 0.498 | **0.494** | 0.450 | 0.810 |
+| `dot` combined | 0.288 | 0.173 | 0.600 | 0.766 | −0.006 | **0.364** | 0.582 | 0.771 |
+| profile null (bar) | 0.144 | 0.463 | 0.542 | 0.566 | 0.627 | **0.469** | 0.151 | 0.889 |
+| Potts null (refit) | −0.066 | 0.194 | 0.208 | 0.160 | 0.106 | **0.120** | 0.164 | 0.905 |
+| pairwise ridge (§46) | 0.143 | 0.466 | 0.617 | 0.796 | 0.836 | **0.572** | | |
+
+**Primary outcome: negative.** The label-free arms miss the 0.469 bar by 0.340 (`direct`) and 0.392 (`dot`), on every fold. They clear only the far weaker refit Potts null, and only barely (`direct` +0.009, 2 of 5 folds; `dot` −0.043). Eight of the 40 runs — all label-free — produced a predictor with no variation over the held-out cube and therefore score ρ = 0 by the registered collapse convention: fold K for both kinds, plus `dot` on W and I.
+
+**The negative result is confounded, and the confound must be stated.** The label-free arms reach viability AUROC 0.653/0.643 against the nulls' 0.905/0.889. The arm therefore failed at *its own* objective — recovering the viable support — before any question of geometry arises. So this does **not** establish "a good label-free density yields no useful geometry"; it establishes only that these label-free EqM fits are poor densities, and poor densities give poor geometry. Their calibrated r² of 0.011/0.001 says the same thing. Distinguishing the two claims requires a label-free arm that matches the null's AUROC, which this grid did not produce; until then the §47 label-free question is answered *for this instantiation*, not in general.
+
+**The direct-vs-dot contrast is consistent in sign but weak.** `direct` beats `dot` by +0.051 label-free (3 of 5 folds) and +0.130 combined (4 of 5 folds). Sign agreement across both objectives is the thesis's predicted direction, but neither margin is all-same-sign across folds, and fold K and fold M each invert in one objective. With two seeds and five folds this is suggestive, not established.
+
+**The supervised arms bracket the bar.** `direct` combined (0.494) edges past the profile null (0.469); `dot` combined (0.364) does not. Both trail §46's pairwise ridge (0.572 on these five folds) against an oracle ceiling of 0.976. Adding labels is worth +0.365 (`direct`) and +0.287 (`dot`) of ρ over label-free — far larger than any difference between architectures.
+
+**Instrument finding: the isotonic readout is tie-dominated, and this is the binding constraint on the metric.** Measured on the cached null energies: all 160,000 Potts energies are distinct (median gap 2.7e−5, far above float64 noise), but the isotonic readout maps them onto only ~700–860 distinct values genome-wide, ~76–94 over an 8,000-genotype held-out cube, and **49 of 763 centers** on fold C (51/585 on I, 31/331 on K). Roughly 94% of center pairs are therefore ties in the predictor. Three otherwise puzzling observations are one phenomenon:
+
+1. *ρ is a discontinuous functional of the energy.* A last-bit change in E can move a genotype across an isotonic block boundary, changing which neighbours clear the m = 0.05 margin and so reshaping the improvement DAG.
+2. *The registered noise sweep is non-monotone at the top.* Adding σ = 0.25·sd of Gaussian noise to the Potts log-density **raises** ρ from 0.120 to 0.349 before it decays (σ = 0.5 → 0.199, 1 → 0.056, 2 → 0.020, 4 → −0.001), while viability AUROC falls monotonically (0.905 → 0.889 → 0.851 → 0.760 → 0.653 → 0.580). Jitter breaks ties the readout created, restoring orderings the DP can use. The "curve an EqM energy must sit above" therefore peaks off-zero, and comparing against σ = 0 alone understates it.
+3. *The eight degenerate runs* are the case where a weak energy's range over the held-out cube falls inside a single isotonic block.
+
+This does not invalidate the paired comparisons — the readout is fit on inner training data only and applied identically to every predictor, so all arms pay the same cost — but it does mean absolute ρ values are compressed and are unstable for weak predictors. Any claim resting on a small absolute ρ difference is not safe at present.
+
+**Correction to the authoritative Potts row.** Refitting the nulls on `sapphire` reproduced the profile exactly (0.144/0.463/0.542/0.566/0.627, mean 0.4685) but moved the Potts from mean 0.175 to **0.120** (K 0.008 → −0.066, C 0.339 → 0.194), while its r² and AUROC held to ±0.006. `self_test` asserts bit-identical refits on one machine, so this is not nondeterminism: it is item 1 above acting on last-bit differences in a different CPU's reduction order, and the smooth/discontinuous split across statistics is its signature. Consequently the Potts walk-gain score is reported as machine-dependent at the ±0.05 level and is **not** a point estimate. The primary bar is unaffected, because the profile — the stronger null and the registered bar — is reproducible to three decimals. `fit_nulls` now caches each null energy with its fit info and reuses it, so every later comparison references one fixed artifact rather than a recomputation.
+
+**Two instrument defects fixed during analysis**, both at the level of the bug class:
+
+- *ρ on a constant predictor.* `spearmanr` returns NaN, which is not a score: it survives every downstream mean and would report an uninformative arm as unevaluable. The protocol already defines "no ordering left" as 0.0, so ρ := 0 for a zero-variance predictor is now defined once in `gb1.Folds._rho` rather than guarded at a call site. Verified no NaN exists in `g1-results.json`, so §45/§46 numbers cannot move retroactively.
+- *Precondition ordering.* `p2_analyze` read `g1-results.json` on its last line, after the null refit and all 40 scorings; a missing file destroyed 22 minutes of completed compute with nothing written (job 64596502). All external inputs now load at function entry, where violating a precondition is free.
+
+**What this settles and what it does not.** Settled: the label-free EqM arms as instantiated here do not predict evolvability better than an 80-parameter independent-site profile, and the gap is large and consistent across all five folds. Not settled: whether that failure is about label-free geometry or about these particular fits, since their own viability AUROC is 0.25 below the null's. Also unsettled and now quantified: the metric's absolute scale, which the isotonic readout compresses to ~50 effective levels per fold.

@@ -280,16 +280,31 @@ def fit_nulls(F, folds, save_to=None, curve=True):
         alive = (np.nan_to_num(F[nodes], nan=-1) >= FLOOR)
         keep = {}
         for name, order in (('potts', 2), ('profile', 1)):
-            s, info = potts(F, v, order=order)
-            E = -s  # `potts` returns a LOG-DENSITY (higher = more viable); the readout takes an energy
+            # The null is EVIDENCE, so store it and reuse it rather than refitting. potts_score is
+            # single-thread float64 and self_test asserts bit-identical refits, so the fit is
+            # deterministic ON ONE MACHINE -- but walk_gain is Spearman ρ of an evolvability DP, a
+            # DISCONTINUOUS functional of the energy: last-bit differences from a different CPU's
+            # reduction order reshape the improvement DAG and move ρ. Refitting on sapphire moved the
+            # order-2 null's mean ρ 0.175 -> 0.120 while its smooth statistics (r², AUROC) held to
+            # ±0.006, which is the signature of that discontinuity, not of a bad fit. Caching the
+            # energy makes every later comparison reference one fixed artifact and removes the whole
+            # cross-hardware drift class; order 1 is unaffected in practice (ρ reproduced exactly).
+            cache = None if save_to is None else Path(save_to)/f'{name}-{v}.npz'
+            if cache is not None and cache.exists():
+                z = np.load(cache, allow_pickle=False)
+                E, info = z['E'], json.loads(str(z['info']))
+                info['cached'] = True
+            else:
+                s, info = potts(F, v, order=order)
+                E = -s  # `potts` returns a LOG-DENSITY (higher = viable); the readout takes an energy
+                if cache is not None:
+                    np.savez(cache, E=E, info=json.dumps(info))
             r = score_one(F, folds, v, readout(E[inner], F[inner], E))
             r.update(info, viability_auroc=auroc(-E[nodes], alive))
             by_name[name][v] = r
             keep[name] = E
             print(name, v, 'walk %.3f r2 %+.3f auroc %.3f l2 %g'
                   % (r['walk_gain'], r['r2'], r['viability_auroc'], info['l2']), flush=True)
-            if save_to is not None:
-                np.save(Path(save_to)/f'{name}-{v}.npy', E)  # stored as an energy, like the EqM dumps
         if curve:
             sd = keep['potts'][~np.isnan(F)].std()
             for sig in NOISE_SIGMAS:
@@ -311,6 +326,13 @@ def p2_analyze(root, data_dir):
     out = HERE/'g2-results.json'
     assert not out.exists(), 'refusing to overwrite'
     root = Path(root)
+    # Read every external input BEFORE any compute. This file is the §46 reference and was previously
+    # read only at the end, after the null refit and all 40 run scorings: a missing g1-results.json
+    # therefore cost the whole analysis (job 64596502, FileNotFoundError at 22 min with nothing
+    # written). Validating inputs up front makes the failure free instead of expensive -- the
+    # precondition belongs where it can still be cheaply violated.
+    pw = {f['fold']: f['walk_gain'] for f in
+          json.loads((HERE/'g1-results.json').read_text())['pairwise']['folds']}
     F = gb1.load(data_dir)
     folds = gb1.Folds(F)
     res = dict(protocol='spec §47', folds=list(P2_FOLDS), arms=[list(a) for a in P2_ARMS],
@@ -358,7 +380,6 @@ def p2_analyze(root, data_dir):
              for s in P2_SEEDS if p2_name(dict(kind=kind, objective=obj, fold=v, seed=s)) in runs]
         return float(np.mean(w)) if w else None
 
-    pw = {f['fold']: f['walk_gain'] for f in json.loads((HERE/'g1-results.json').read_text())['pairwise']['folds']}
     comp = {}
     for name, left, right in (
             ('direct_labelfree_vs_potts', ('direct', 'eqm_only'), 'potts'),
@@ -430,6 +451,11 @@ def self_test():
     e = rng.standard_normal(500)
     f = -2*e+0.1*rng.standard_normal(500)
     assert spearmanr(readout(e, f, e), f)[0] > 0.99, 'readout must be increasing in -E'
+
+    # A predictor with no variation scores 0 (no ranking), never nan: nan would survive every np.mean
+    # downstream and misreport an uninformative arm as unevaluable. 20 of the 40 §47 runs hit this.
+    assert gb1.Folds._rho(np.ones(50), rng.standard_normal(50)) == 0.0, 'constant predictor must score 0'
+    assert gb1.Folds._rho(np.arange(50.0), np.arange(50.0)) > 0.999, 'rho must still be rho otherwise'
 
     # the null recovers a landscape whose viability really is pairwise
     Jt = rng.standard_normal((len(PAIRS), 20, 20))

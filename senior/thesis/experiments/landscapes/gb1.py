@@ -72,6 +72,17 @@ class Folds:
             self.centers[a] = np.flatnonzero(full)
         self.evaluable = [a for a in range(20) if len(self.centers[a]) >= MIN_CENTERS]
 
+    @staticmethod
+    def _rho(p, t):
+        """Spearman ρ, with ρ := 0 when the predictor has no variation over the held-out region.
+        Such a predictor induces no ranking at all, which is precisely the registered meaning of a
+        collapsed readout (p2_analyze already scores that case 0.0). scipy returns nan instead, and
+        nan is not a score: it propagates silently through every np.mean that touches it and would
+        report an arm as unevaluable rather than as uninformative. Defining ρ at the metric kills the
+        nan for every caller at once. A constant TRUTH vector is a different (degenerate-fold)
+        condition and is excluded upstream by MIN_CENTERS, so only the predictor is guarded."""
+        return 0.0 if np.ptp(p) == 0 else float(spearmanr(p, t)[0])
+
     def truth(self, a):
         nodes, sub, m = self.cubes[a]
         return evolvability(self.F[nodes], sub, m, self.margin)
@@ -86,7 +97,7 @@ class Folds:
             et, ep = evolvability(y, sub, m, self.margin), evolvability(np.where(m, p, np.nan), sub, m, self.margin)
             rows.append(dict(fold=AA[a], n=len(c),
                              r2=float(1-np.var(p[c]-y[c])/np.var(y[c])),
-                             **{k: float(spearmanr(ep[k][c], et[k][c])[0]) for k in et}))
+                             **{k: self._rho(ep[k][c], et[k][c]) for k in et}))
         mean = {k: float(np.mean([r[k] for r in rows])) for k in rows[0] if k not in ('fold', 'n')}
         return dict(mean=mean, folds=rows)
 

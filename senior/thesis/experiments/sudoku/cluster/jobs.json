@@ -150,13 +150,27 @@
   "partition": "gpu_test",
   "purpose": "\u00a747 Phase 2 runs 0-19, 4 MIG slices x 5 packed, MIG-UUID pinning verified",
   "submitted": "2026-11-28",
-  "outcome": "RUNNING"
+  "outcome": "COMPLETED 01:26:50, 20/20 runs to step 20000"
  },
  {
   "job_id": "64558712",
   "partition": "gpu_test",
   "purpose": "\u00a747 Phase 2 runs 20-39, 4 MIG slices x 5 packed",
   "submitted": "2026-11-28",
-  "outcome": "SUBMITTED"
+  "outcome": "COMPLETED 01:51:35, 20/20 runs to step 20000"
+ },
+ {
+  "job_id": "64596502",
+  "partition": "sapphire",
+  "purpose": "\u00a747 Phase 2 analysis (--p2-analyze): null refit + eval-step selection + scoring; CPU because potts_score is single-thread float64 for reproducibility",
+  "submitted": "2026-11-28",
+  "outcome": "FAILED 00:22:44 (FileNotFoundError g1-results.json at the final write; precondition now checked at entry)"
+ },
+ {
+  "job_id": "64600755",
+  "partition": "sapphire",
+  "purpose": "\u00a747 Phase 2 analysis rerun after rho/fail-fast/null-cache fixes",
+  "submitted": "2026-11-28",
+  "outcome": "COMPLETED 00:24:16, g2-results.json written"
  }
 ]

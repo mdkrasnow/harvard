@@ -51,3 +51,34 @@ python g1_eqm.py --p2-smoke DIR
 sbatch --array=0-7%8 cluster/g2.sbatch         # 40 runs, 5 packed per A100
 python g1_eqm.py --p2-analyze OUTDIR DIR
 ```
+
+## G2 Phase 2 outcome: label-free misses the bar; the readout binds
+
+40/40 runs trained to 20k steps (`gpu_test`, 4 MIG slices × 5 packed; analysis on `sapphire` because
+`potts_score` is single-thread float64 for reproducibility). Walk-gain is Spearman ρ of predicted vs
+true adaptive-walk gain over a fold's centers. Seed means, eval step picked per run on the inner split.
+
+| Arm | mean ρ | mean r² | viability AUROC |
+|---|---:|---:|---:|
+| `direct` label-free | 0.129 | 0.011 | 0.653 |
+| `dot` label-free | 0.077 | 0.001 | 0.643 |
+| `direct` combined | **0.494** | 0.450 | 0.810 |
+| `dot` combined | 0.364 | 0.582 | 0.771 |
+| profile null (the bar) | 0.469 | 0.151 | 0.889 |
+| pairwise ridge (§46) | 0.572 | | |
+
+**Label-free misses 0.469 on every fold** (−0.340 `direct`, −0.392 `dot`); 8 of 40 runs, all label-free,
+gave a constant predictor over the held-out cube and score ρ = 0 by the registered collapse convention.
+**The result is confounded:** those arms reach AUROC 0.65 vs the null's 0.89, so they failed at their own
+density objective first — this shows poor label-free *fits* give poor geometry, not that good label-free
+density would. `direct` > `dot` in both objectives (+0.051 label-free, +0.130 combined), the predicted
+direction, but neither margin is consistent across all five folds.
+
+**The isotonic readout is tie-dominated and is the binding constraint.** All 160,000 Potts energies are
+distinct (median gap 2.7e−5), but the readout maps a fold's 763 centers onto **49 distinct values** —
+~94% of center pairs are ties. Hence: ρ is discontinuous in the energy (so the Potts null's ρ is
+machine-dependent, 0.175 → 0.120 across CPUs, while its r²/AUROC hold to ±0.006); the registered noise
+sweep peaks *off zero* (σ=0.25 raises ρ 0.120 → 0.349 by breaking those ties, while AUROC falls
+monotonically); and weak energies collapse to one block. Paired comparisons stay valid — every arm pays
+the same readout — but absolute ρ is compressed and unstable for weak predictors. Nulls are now cached
+as fixed artifacts (`{potts,profile}-{fold}.npz`) instead of refit.
