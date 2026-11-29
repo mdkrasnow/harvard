@@ -117,14 +117,25 @@ def features(order):
     return np.concatenate(cols, 1)
 
 
-def ridge(folds, order):
+def ridge(folds, order, cache_dir=None):
+    """Per-fold ridge predictions over all 160,000 genotypes. With `cache_dir`, each fold's
+    predictions are stored and reused: RidgeCV with an explicit `cv` refits per alpha, so one fold
+    costs 15x5 solves on `order`-2's 2,480 features and the five §47 folds take hours. The fit is
+    deterministic (fixed alphas, GroupKFold on site 39, no random state), so reuse is exact rather
+    than approximate -- these predictions are evidence, not a quantity to recompute on demand."""
     X, out = features(order), {}
     site39 = (np.arange(160000)//SITE39) % 20
     for a in folds.evaluable:
+        cache = None if cache_dir is None else Path(cache_dir)/f'ridge-o{order}-{AA[a]}.npy'
+        if cache is not None and cache.exists():
+            out[a] = np.load(cache)
+            continue
         tr = np.flatnonzero(folds.measured & (site39 != a))
         splits = list(GroupKFold(5).split(X[tr], folds.F[tr], site39[tr]))
         m = RidgeCV(alphas=np.logspace(-3, 4, 15), cv=splits).fit(X[tr], folds.F[tr])
         out[a] = m.predict(X)
+        if cache is not None:
+            np.save(cache, out[a])
     return out
 
 

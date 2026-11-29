@@ -82,3 +82,35 @@ sweep peaks *off zero* (σ=0.25 raises ρ 0.120 → 0.349 by breaking those ties
 monotonically); and weak energies collapse to one block. Paired comparisons stay valid — every arm pays
 the same readout — but absolute ρ is compressed and unstable for weak predictors. Nulls are now cached
 as fixed artifacts (`{potts,profile}-{fold}.npz`) instead of refit.
+
+## Readout sensitivity (spec §47 amendment 2, `g2-rescore.json`, job 64709400)
+
+Rescored both nulls and all 40 runs from the cached energies under a second calibration — `linear`
+(least squares of fitness on −E, inner split only) — plus the fair-instrument ridge control. No
+retraining. Isotonic reproduced the primary exactly (`direct` combined 0.4941 vs 0.4944).
+
+| | isotonic | linear |
+|---|---:|---:|
+| Potts null | 0.120 | **0.452** |
+| profile null | **0.469** | 0.437 |
+| `direct` label-free | 0.129 | 0.168 |
+| `dot` label-free | 0.077 | 0.112 |
+| `direct` combined | 0.494 | 0.514 |
+| `dot` combined | 0.364 | 0.497 |
+
+**The primary negative survives:** label-free misses the stronger null under both calibrations
+(−0.340 isotonic, −0.284 linear) on every fold. **Everything secondary does not.**
+
+- *Ridge control fires the pre-committed rule.* The §46 ridge loses mean **0.156 ρ** to the isotonic
+  readout (0.572 → 0.416), above the 0.1 threshold, so **0.572 is withdrawn as a cross-arm benchmark**.
+  On one instrument `direct` combined (0.494) *beats* ridge (0.416) by +0.078 — the opposite sign to the
+  −0.077 in §47. Cached per-fold ridge predictions reproduce §46 to ≤4.2e−3, so this is the §46 quantity.
+- *The null ordering inverts* (profile ≫ Potts under isotonic; Potts > profile under linear), so the
+  §47 density-vs-landscape **dissociation claim is retracted** — it was a readout artifact.
+- *`direct` − `dot` keeps its sign but collapses* 0.130 → 0.017 combined (7.6×); the architectural
+  effect is below what 5 folds × 2 seeds resolve.
+- *`linear` is not simply better:* it flips the nulls' beneficial-fraction ρ from +0.46/+0.49 to
+  −0.18/−0.04. Neither calibration can be adopted by preference.
+
+Per the registered rule, disagreement means **fix the readout before more grid time**: the power
+extension to 12 folds is cancelled. The label-free confound is unaffected (AUROC is pre-calibration).

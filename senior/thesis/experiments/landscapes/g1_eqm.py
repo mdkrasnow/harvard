@@ -84,6 +84,21 @@ def readout(e_inner, f_inner, e_all):
     return out
 
 
+def calibrate(kind, e_inner, f_inner, e_all):
+    """Map an energy to fitness units on the inner split only. `isotonic` is the registered readout.
+    `linear` is the §47 amendment-2 sensitivity: least squares of fitness on −E, which is strictly
+    increasing where the isotonic fit is piecewise constant, so the m = 0.05 margin is applied against
+    a uniform scale instead of against pool boundaries placed by inner-split noise. Both raise on a
+    non-positive relationship, so a collapse is recorded identically and is never retried."""
+    if kind == 'isotonic':
+        return readout(e_inner, f_inner, e_all)
+    assert kind == 'linear', kind
+    slope, intercept = np.polyfit(-np.asarray(e_inner), np.asarray(f_inner), 1)
+    if not slope > 0:
+        raise ValueError(f'linear readout is not increasing in -E (slope {slope:.3g})')
+    return slope*(-np.asarray(e_all))+intercept
+
+
 def auroc(score, positive):
     """P(score higher for a positive than for a negative), ties at half."""
     _, start, cnt = np.unique(np.sort(score), return_index=True, return_counts=True)
@@ -404,6 +419,88 @@ def p2_analyze(root, data_dir):
     print(json.dumps(comp, indent=1))
 
 
+def p2_rescore(root, data_dir):
+    """§47 amendment 2: rescore the nulls and all 40 runs under both calibrations from the cached
+    energies -- no retraining, no refit penalties, no new hyperparameter selection -- plus the
+    ridge-through-isotonic fair-instrument control. The registered isotonic result stays primary."""
+    out = HERE/'g2-rescore.json'
+    assert not out.exists(), 'refusing to overwrite'
+    root, F = Path(root), gb1.load(data_dir)
+    folds = gb1.Folds(F)
+    res = dict(protocol='spec §47 amendment 2', calibrations=['isotonic', 'linear'])
+
+    for calib in res['calibrations']:
+        nulls, runs = {}, {}
+        for name in ('potts', 'profile'):
+            nulls[name] = {}
+            for v in P2_FOLDS:
+                cache = root/f'{name}-{v}.npz'
+                assert cache.exists(), f'{cache} missing: the null must be the cached artifact'
+                E = np.load(cache, allow_pickle=False)['E']
+                _, inner, _ = split(F, v)
+                try:
+                    nulls[name][v] = score_one(F, folds, v, calibrate(calib, E[inner], F[inner], E))
+                except ValueError:
+                    nulls[name][v] = dict(fold=v, walk_gain=0.0, r2=0.0, collapsed=True)
+            print(calib, name, {v: round(nulls[name][v]['walk_gain'], 3) for v in P2_FOLDS}, flush=True)
+
+        for cfg in P2_GRID:  # eval step selected under the SAME calibration it is scored under
+            d = root/p2_name(cfg)
+            if not (d/'DONE').exists():
+                continue
+            _, inner, _ = split(F, cfg['fold'])
+            pick = None
+            for step in P2_EVALS:
+                p = d/f'energy-{step:07d}.npz'
+                if not p.exists():
+                    continue
+                e = np.load(p)['ema']
+                try:
+                    fh = calibrate(calib, e[inner], F[inner], e)
+                except ValueError:
+                    continue
+                r2 = float(1-np.var(fh[inner]-F[inner])/np.var(F[inner]))
+                if pick is None or r2 > pick[0]:
+                    pick = (r2, step, fh)
+            if pick is None:
+                runs[p2_name(cfg)] = dict(**cfg, walk_gain=0.0, r2=0.0, collapsed=True, step=None)
+            else:
+                r = score_one(F, folds, cfg['fold'], pick[2])
+                r.update(cfg, step=pick[1], inner_r2=pick[0], collapsed=False)
+                runs[p2_name(cfg)] = r
+        res[calib] = dict(nulls=nulls, runs=runs, arms={
+            f'{k}-{o}': {v: round(float(np.mean([runs[p2_name(dict(kind=k, objective=o, fold=v, seed=s))]['walk_gain']
+                                                 for s in P2_SEEDS])), 4) for v in P2_FOLDS}
+            for k, o in P2_ARMS})
+        for a, cells in res[calib]['arms'].items():
+            print('  %-18s %s mean %+.4f' % (a, cells, float(np.mean(list(cells.values())))), flush=True)
+
+    # Fair-instrument control: the §46 ridge is the one predictor that never paid the readout cost,
+    # because it already predicts fitness. Passing it through the registered isotonic readout is the
+    # only way to put the bar and the supervised reference on one instrument.
+    keep = folds.evaluable
+    folds.evaluable = [AA.index(v) for v in P2_FOLDS]
+    try:
+        pred = gb1.ridge(folds, 2, cache_dir=root)
+        ctrl = {}
+        for v in P2_FOLDS:
+            a = AA.index(v)
+            _, inner, _ = split(F, v)
+            raw = score_one(F, folds, v, pred[a])
+            iso = score_one(F, folds, v, readout(-pred[a][inner], F[inner], -pred[a]))
+            ctrl[v] = dict(no_readout=raw['walk_gain'], through_isotonic=iso['walk_gain'],
+                           cost=round(raw['walk_gain']-iso['walk_gain'], 4))
+            print('  ridge', v, ctrl[v], flush=True)
+    finally:
+        folds.evaluable = keep
+    res['ridge_control'] = dict(per_fold=ctrl, mean_cost=round(float(np.mean(
+        [c['cost'] for c in ctrl.values()])), 4))
+    out.write_text(json.dumps(res, indent=1))
+    print(json.dumps({c: {a: round(float(np.mean(list(cells.values()))), 4)
+                          for a, cells in res[c]['arms'].items()} for c in res['calibrations']}
+                     | {'ridge_mean_cost': res['ridge_control']['mean_cost']}, indent=1))
+
+
 def p2_smoke(data_dir):
     """Every arm trains tiny on CPU and dumps energies; kill-and-resume is bit-exact; the null fits."""
     import tempfile
@@ -453,9 +550,21 @@ def self_test():
     assert spearmanr(readout(e, f, e), f)[0] > 0.99, 'readout must be increasing in -E'
 
     # A predictor with no variation scores 0 (no ranking), never nan: nan would survive every np.mean
-    # downstream and misreport an uninformative arm as unevaluable. 20 of the 40 §47 runs hit this.
+    # downstream and misreport an uninformative arm as unevaluable. 8 of the 40 §47 runs hit this.
     assert gb1.Folds._rho(np.ones(50), rng.standard_normal(50)) == 0.0, 'constant predictor must score 0'
     assert gb1.Folds._rho(np.arange(50.0), np.arange(50.0)) > 0.999, 'rho must still be rho otherwise'
+
+    # Both calibrations must agree on orientation and must refuse a negatively-ordered energy
+    # identically, so a collapse means the same thing in the primary and in the sensitivity.
+    for kind in ('isotonic', 'linear'):
+        assert spearmanr(calibrate(kind, e, f, e), f)[0] > 0.99, f'{kind} must increase in -E'
+        try:
+            calibrate(kind, -e, f, -e)
+            raise AssertionError(f'{kind} must raise on an energy that is not increasing in -E')
+        except ValueError:
+            pass
+    # linear is strictly increasing where isotonic pools: that is the whole point of the sensitivity.
+    assert len(np.unique(calibrate('linear', e, f, e))) > len(np.unique(calibrate('isotonic', e, f, e)))
 
     # the null recovers a landscape whose viability really is pairwise
     Jt = rng.standard_normal((len(PAIRS), 20, 20))
@@ -493,6 +602,9 @@ if __name__ == '__main__':
                  for k in ('potts', 'profile')}
         out.write_text(json.dumps(dict(o, curve=curve, mean=means), indent=1))
         print(json.dumps(means, indent=1))
+    elif '--p2-rescore' in a:
+        i = a.index('--p2-rescore')
+        p2_rescore(a[i+1], a[i+2])
     elif '--p2-smoke' in a:
         p2_smoke(a[a.index('--p2-smoke')+1])
     elif '--p2-run' in a:

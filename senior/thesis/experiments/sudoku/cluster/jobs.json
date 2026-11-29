@@ -172,5 +172,19 @@
   "purpose": "\u00a747 Phase 2 analysis rerun after rho/fail-fast/null-cache fixes",
   "submitted": "2026-11-28",
   "outcome": "COMPLETED 00:24:16, g2-results.json written"
+ },
+ {
+  "job_id": "64698886",
+  "partition": "sapphire",
+  "purpose": "\u00a747 amendment-2 rescore (--p2-rescore): isotonic + linear from cached energies, plus the fair-instrument ridge control",
+  "submitted": "2026-11-29",
+  "outcome": "CANCELLED 01:31:12 \u2014 both calibrations finished, but the ridge control ran ~60 min as one unrecoverable block with no cached predictions; cancelled to add per-fold caching to gb1.ridge"
+ },
+ {
+  "job_id": "64709400",
+  "partition": "sapphire",
+  "purpose": "\u00a747 amendment-2 rescore, rerun with per-fold ridge prediction caching",
+  "submitted": "2026-11-29",
+  "outcome": "COMPLETED, g2-rescore.json written; 5/5 ridge folds cached (~25 min each). Rules 1, 4 and 5 fired: primary negative stands, 0.572 withdrawn, readout must be fixed before more grid time"
  }
 ]

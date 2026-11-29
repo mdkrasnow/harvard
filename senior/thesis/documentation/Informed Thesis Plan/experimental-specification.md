@@ -1306,3 +1306,38 @@ This does not invalidate the paired comparisons — the readout is fit on inner 
 - If `direct` − `dot` changes sign between calibrations, that contrast is reported as unresolved at this sample size, and no architectural claim is made from it.
 - If the ridge control loses more than ≈ 0.1 ρ to the isotonic readout, the §46 reference is restated as instrument-dependent and the 0.572 figure is withdrawn as a cross-arm benchmark.
 - Any outcome in which the two calibrations disagree is grounds for fixing the readout before further grid time, not for choosing the more favourable number.
+
+**§47 amendment-2 outcome (2026-11-29, job 64709400, `g2-rescore.json`).** Both calibrations scored from the cached energies, no retraining. The isotonic column reproduced the registered primary exactly (`direct` combined 0.4941 vs 0.4944 reported, `dot` 0.3641 vs 0.3642), confirming the null cache and the rescore path agree with the authoritative run.
+
+| Arm | calibration | K | C | W | I | M | **mean ρ** |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Potts null | isotonic | −0.066 | 0.194 | 0.208 | 0.160 | 0.106 | **0.120** |
+| profile null | isotonic | 0.144 | 0.463 | 0.542 | 0.566 | 0.627 | **0.469** |
+| Potts null | linear | 0.015 | 0.377 | 0.551 | 0.641 | 0.674 | **0.452** |
+| profile null | linear | 0.183 | 0.315 | 0.472 | 0.598 | 0.617 | **0.437** |
+| `direct` label-free | isotonic | 0.000 | 0.128 | 0.134 | 0.106 | 0.276 | **0.129** |
+| `direct` label-free | linear | −0.185 | 0.336 | 0.281 | 0.275 | 0.131 | **0.168** |
+| `dot` label-free | isotonic | 0.000 | 0.254 | 0.000 | 0.000 | 0.133 | **0.077** |
+| `dot` label-free | linear | −0.102 | 0.356 | 0.125 | 0.082 | 0.099 | **0.112** |
+| `direct` combined | isotonic | −0.097 | 0.621 | 0.682 | 0.768 | 0.498 | **0.494** |
+| `direct` combined | linear | −0.089 | 0.811 | 0.674 | 0.744 | 0.430 | **0.514** |
+| `dot` combined | isotonic | 0.288 | 0.173 | 0.600 | 0.765 | −0.006 | **0.364** |
+| `dot` combined | linear | 0.577 | 0.280 | 0.738 | 0.770 | 0.120 | **0.497** |
+
+**Rule 1 fires: the §47 negative outcome stands.** Label-free misses the stronger null under both calibrations — 0.129 vs 0.469 (−0.340) under isotonic, 0.168 vs 0.452 (−0.284) under linear — and on every fold in both. This is the registered primary question and it is now robust to the instrument. The confound stated in §47 is likewise unchanged, since AUROC is computed on the energy and no calibration touches it.
+
+**Rule 4 fires: the 0.572 reference is withdrawn as a cross-arm benchmark.** Passing the §46 pairwise-ridge predictions through the registered isotonic readout costs mean **0.156 ρ** (K 0.142 → −0.128, cost 0.271; C 0.471 → 0.428, 0.043; W 0.616 → 0.442, 0.174; I 0.796 → 0.604, 0.192; M 0.835 → 0.733, 0.103), above the pre-committed ≈ 0.1 threshold. The §46 figure is therefore instrument-dependent and `direct_labelfree_vs_ridge` / `dot_labelfree_vs_ridge` as reported in §47 are void.
+
+**The control reverses the sign of the EqM-versus-supervised comparison.** On one instrument, ridge scores **0.416** and `direct` combined scores **0.494**: the supervised-EqM arm *exceeds* the pairwise-ridge reference by **+0.078**, where the §47 table showed it trailing by −0.077. The §47 sentence "both trail §46's pairwise ridge" is withdrawn. This rests on a single control and ridge has not been rescored under `linear`, so the claim registered going forward is the weaker one: at equal instrument the two are not separated by these five folds in favour of ridge, and the apparent supervised deficit in §47 was a readout artifact. Provenance of the control: the cached per-fold ridge predictions reproduce §46's published walk-gain to ≤ 4.2e−3 (max on C, ≤ 4.4e−4 on the other four), so the `no_readout` column is the §46 quantity and not a refit.
+
+**Rule 3 does not fire, but the contrast is now effectively absent.** `direct` − `dot` keeps its sign in both objectives under both calibrations (label-free +0.051 isotonic, +0.055 linear). The combined margin, however, collapses from **0.130 to 0.017** — a 7.6× shrink driven almost entirely by `dot` combined rising 0.364 → 0.497. The sign-change rule is therefore not triggered, yet the architectural effect the study was powered to detect is 0.017 ρ under the strictly increasing calibration, far below what 5 folds × 2 seeds can resolve. The honest reading is that most of the apparent `direct` advantage in the supervised objective was a property of the readout, not of the architecture.
+
+**Rule 5 fires: the readout must be fixed before further grid time.** The two calibrations disagree on three substantive points, so neither can be adopted as the instrument by preference:
+
+1. *The null ordering inverts.* Isotonic: profile 0.469 ≫ Potts 0.120. Linear: Potts 0.452 > profile 0.437. The identity of the "stronger null" — and therefore of the registered bar — is calibration-dependent. **The §47 dissociation claim is retracted:** §47 reported that the Potts null has the better density (AUROC 0.905 vs 0.889) but the worse landscape (0.120 vs 0.469) and read this as evidence that density quality and landscape quality dissociate. Under `linear` the landscape ordering agrees with the density ordering, so the dissociation is an artifact of the isotonic readout and not a property of the two nulls. The structural coupling-algebra argument offered in §47 to explain it explains an effect that does not survive recalibration and is withdrawn with it.
+2. *The secondary metrics flip sign under `linear`.* Beneficial-fraction ρ for the nulls goes from +0.457 (Potts) and +0.486 (profile) under isotonic to **−0.180** and **−0.035** under linear. A calibration that improves walk-gain ρ by 0.33 while anti-correlating the beneficial fraction is not a better instrument; it is a different one, trading error between the two functionals of the same margin test.
+3. *The effect of interest moves by more than itself.* The `direct` − `dot` combined margin changes by 0.113 between calibrations, 6.6× its own value under `linear`.
+
+**Consequence for the plan.** Goal step 4 (raising power on `direct`-vs-`dot` from 5 to 12 folds) is **not** authorized by this result and is cancelled as specified: the pre-committed rule forbids spending grid time to resolve a 0.017 effect measured on an instrument the same analysis shows to be non-neutral. The next work on this metric is the readout itself — a calibration under which the margin test m = 0.05 is applied against a monotone scale without destroying the beneficial-fraction ordering — and only then a power decision. The label-free confound (AUROC 0.65 vs 0.89) is independent of the readout, since AUROC is computed pre-calibration, and proceeds unaffected.
+
+**What the rescore settles.** The registered primary negative is instrument-robust and stands. Every *secondary* §47 conclusion that rested on absolute or cross-arm ρ — the dissociation between density and landscape quality, the supervised deficit against ridge, and the magnitude (though not the sign) of `direct` over `dot` — is withdrawn. §47's own warning that "any claim resting on a small absolute ρ difference is not safe at present" is confirmed, and is now the binding constraint on the §47 programme.
