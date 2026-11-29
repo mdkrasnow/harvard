@@ -42,9 +42,25 @@ fi
 smoke=$($SSH "$HOST" "cd $ROOT/code/experiments/landscapes/cluster \
   && sbatch -t 00:30:00 --array=0 --export=ALL,MODE=smoke --parsable g2.sbatch")
 echo "smoke job $smoke (gpu_requeue); waiting"
-$SSH "$HOST" "until ! squeue -j $smoke -h -o %i | grep -q .; do sleep 30; done"
-if $SSH "$HOST" "grep -iE 'Traceback|Error|FAILED|assert' $ROOT/logs/g2-${smoke}_0.out"; then
-  echo "FAIL: smoke errored, nothing submitted. See $ROOT/logs/g2-${smoke}_0.out" >&2
+# The gate must require POSITIVE evidence of success. Leaving the queue is not evidence: a dropped
+# connection, a purged job and a node failure all produce an empty squeue reply, and the previous gate
+# then passed on the ABSENCE of error text in the log -- including the absence of any log at all --
+# and submitted 40 GPU-h against a code path nothing had validated. sacct is the authoritative record,
+# so wait for a terminal state there and demand COMPLETED with exit 0:0. Python's asserts in p2_smoke
+# exit non-zero, so a traceback cannot reach COMPLETED and the old log grep is redundant.
+state=
+for _ in $(seq 120); do
+  state=$($SSH -o BatchMode=yes "$HOST" "sacct -j $smoke -o State -X -n | head -1 | tr -d ' '" || true)
+  case $state in
+    COMPLETED|FAILED|CANCELLED*|TIMEOUT|OUT_OF_MEMORY|NODE_FAIL|PREEMPTED|BOOT_FAIL|DEADLINE) break ;;
+  esac
+  sleep 30
+done
+code=$($SSH -o BatchMode=yes "$HOST" "sacct -j $smoke -o ExitCode -X -n | head -1 | tr -d ' '" || true)
+if [[ $state != COMPLETED || $code != 0:0 ]]; then
+  echo "FAIL: smoke did not complete cleanly (state='${state:-unreachable}' exit='${code:-unknown}');" \
+       "nothing submitted. See $ROOT/logs/g2-${smoke}_0.out" >&2
+  $SSH -o BatchMode=yes "$HOST" "tail -30 $ROOT/logs/g2-${smoke}_0.out" 2>/dev/null || true
   exit 1
 fi
 

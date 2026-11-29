@@ -501,6 +501,86 @@ def p2_rescore(root, data_dir):
                      | {'ridge_mean_cost': res['ridge_control']['mean_cost']}, indent=1))
 
 
+P2_PROBE_T = 0.5  # a mid-path corruption level, squarely inside the training t distribution
+
+
+def p2_support_probe(root, data_dir, t=P2_PROBE_T):
+    """§47 amendment 3: is the label-free confound a property of EqM, or of this support geometry?
+
+    §47 recorded that the eqm_only arms reach viability AUROC 0.65 against the nulls' 0.89 and read
+    that as "these label-free fits are poor densities". That reading assumes the transport objective
+    is even identified on a discrete support. It may not be. The corruption is Gaussian, so a training
+    path runs from white noise to a viable one-hot image; the loss is driven by distinguishing where
+    on that path a point lies. But a NON-viable genotype is also an exact one-hot image, with the same
+    norm, the same per-site simplex structure and the same distance to noise as a viable one. Nothing
+    in the objective forces the energy to separate the 23% viable one-hots from the other 77%: a model
+    that has learned "clean one-hot" versus "corrupted" has already explained almost all of the loss.
+    Viability is then a second-order refinement the objective barely pays for.
+
+    If that is right, each eqm_only energy should discriminate clean-from-corrupt near-perfectly while
+    discriminating viable-from-dead barely at all, and the gap is a property of the task, not a failed
+    fit. The combined arm is the control: its supervised term is what buys viability, so it should score
+    high on both. Also reported is how much of the null structure the label-free energy recovers (rho
+    against the cached profile and Potts energies), which separates "learned nothing" from "learned the
+    marginals but not the couplings". Forward passes only, no training. Writes g2-support.json."""
+    import torch
+    fit = _fit()
+    root, out = Path(root), HERE/'g2-support.json'
+    assert not out.exists(), 'refusing to overwrite'
+    F = gb1.load(data_dir)
+    folds = gb1.Folds(F)
+    Xall = image(np.arange(160000))
+    res = dict(protocol='spec §47 amendment 3', corrupt_t=t, runs={})
+    for cfg in [c for c in P2_GRID if c['seed'] == 0]:
+        name = p2_name(cfg)
+        state = fit._newest_checkpoint(root/name)
+        if state is None:
+            print('  no checkpoint', name, flush=True)
+            continue
+        train, _, viable = split(F, cfg['fold'])
+        mu, sd = Xall[train].mean((0, 2, 3), keepdims=True), Xall[train].std((0, 2, 3), keepdims=True)
+        X = torch.from_numpy((Xall-mu)/np.maximum(sd, 1e-6))
+        net = fit.make(cfg['kind'], *P2_SIZE, 0, num_heads=max(1, P2_SIZE[1]//64), in_channels=21)
+        net.load_state_dict(state['ema'])
+        net.eval()
+
+        def energies(Z):
+            with torch.no_grad():
+                return torch.cat([fit.energy(net, Z[i:i+4096])
+                                  for i in range(0, len(Z), 4096)]).float().numpy()
+
+        # Raw `fit.energy`, NOT negated: p2_analyze scores auroc(-e, alive) on exactly this array and
+        # readout() takes it directly, so the probe must carry the same orientation or every statistic
+        # comes back reflected (AUROC -> 1-AUROC, rho -> -rho) and reads as a sign-inverted model.
+        E = energies(X)
+        nodes = folds.cubes[AA.index(cfg['fold'])][0]
+        alive = (np.nan_to_num(F[nodes], nan=-1) >= FLOOR)
+        # The clean/corrupt contrast uses the SAME genotypes on both sides, corrupted along the
+        # training path x_t = t*x1 + (1-t)*x0, so the only difference is distance from the support.
+        g = np.random.default_rng(cfg['seed']).choice(np.flatnonzero(folds.measured), 8000, replace=False)
+        gen = torch.Generator().manual_seed(cfg['seed'])
+        Xc = t*X[g] + (1-t)*torch.randn(X[g].shape, generator=gen)
+        Ec, Eg = energies(Xc), E[g]
+        r = dict(step=int(state['step']), viability_auroc=auroc(-E[nodes], alive),
+                 clean_vs_corrupt_auroc=auroc(np.r_[-Eg, -Ec],
+                                              np.r_[np.ones(len(g), bool), np.zeros(len(g), bool)]))
+        for null in ('potts', 'profile'):
+            z = np.load(root/f'{null}-{cfg["fold"]}.npz', allow_pickle=False)
+            r[f'rho_vs_{null}'] = gb1.Folds._rho(E[viable], z['E'][viable])
+        r['frac_viable'] = float(alive.mean())
+        res['runs'][name] = r
+        out.write_text(json.dumps(res, indent=1))  # per-run, so a late failure keeps the earlier runs
+        print(f"  {name:26} viab {r['viability_auroc']:.3f} clean/corrupt "
+              f"{r['clean_vs_corrupt_auroc']:.3f} rho_profile {r['rho_vs_profile']:+.3f} "
+              f"rho_potts {r['rho_vs_potts']:+.3f}", flush=True)
+    for arm in ('direct-eqm_only', 'dot-eqm_only', 'direct-combined', 'dot-combined'):
+        sel = [v for k, v in res['runs'].items() if k.startswith(arm+'-')]
+        if sel:
+            print(arm, {k: round(float(np.mean([s[k] for s in sel])), 3) for k in
+                        ('viability_auroc', 'clean_vs_corrupt_auroc', 'rho_vs_profile', 'rho_vs_potts')},
+                  flush=True)
+
+
 def p2_smoke(data_dir):
     """Every arm trains tiny on CPU and dumps energies; kill-and-resume is bit-exact; the null fits."""
     import tempfile
@@ -605,6 +685,9 @@ if __name__ == '__main__':
     elif '--p2-rescore' in a:
         i = a.index('--p2-rescore')
         p2_rescore(a[i+1], a[i+2])
+    elif '--p2-support-probe' in a:
+        i = a.index('--p2-support-probe')
+        p2_support_probe(a[i+1], a[i+2])
     elif '--p2-smoke' in a:
         p2_smoke(a[a.index('--p2-smoke')+1])
     elif '--p2-run' in a:

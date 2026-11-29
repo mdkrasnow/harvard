@@ -114,3 +114,42 @@ retraining. Isotonic reproduced the primary exactly (`direct` combined 0.4941 vs
 
 Per the registered rule, disagreement means **fix the readout before more grid time**: the power
 extension to 12 folds is cancelled. The label-free confound is unaffected (AUROC is pre-calibration).
+
+## The label-free confound is identifiability, not fit (spec §47 amendment 3, `g2-support.json`)
+
+Job 64731505 re-read the final EMA weights of all 20 seed-0 runs and asked each energy two questions:
+separate viable from dead (what §47 measured), and separate clean genotypes from the *same* genotypes
+corrupted along the training path at t = 0.5 (what the transport loss rewards). Forward passes only.
+
+| Arm | viability AUROC | clean/corrupt AUROC | ρ vs profile | ρ vs Potts |
+|---|---:|---:|---:|---:|
+| `direct` label-free | 0.641 | **1.000** | +0.298 | +0.205 |
+| `dot` label-free | 0.640 | **1.000** | +0.310 | +0.210 |
+| `direct` combined | 0.834 | 0.884 | +0.730 | +0.736 |
+| `dot` combined | 0.774 | 0.951 | +0.655 | +0.682 |
+
+**The label-free arms did not fail their objective — they solved it exactly.** Clean/corrupt AUROC is
+1.000 on all ten label-free runs *individually*: every clean genotype outranks every corrupted one.
+Viability is 0.64. So §47's "they failed at their own density objective first" is **retracted**.
+
+**Why, structurally:** the corruption is Gaussian and the support is discrete, so a dead genotype is an
+exact one-hot with the same norm, simplex structure and distance-to-noise as a viable one. An energy
+that has learned "clean one-hot vs corrupted" is already at the loss floor; viability is a direction the
+gradient never resolves. The label-free energy is identified only up to the clean/corrupt direction —
+a property of the objective-support pair, not of the optimizer, size, seed or step budget. **A perfect
+label-free fit still gives poor geometry here**, so a better/longer label-free run cannot clear it.
+
+**The combined arm proves it is a trade, not a capacity limit:** supervision *costs* clean/corrupt
+(1.000 → 0.884) and buys viability (0.641 → 0.834) in the same network at the same size.
+
+**Not vacuous:** ρ ≈ +0.30 vs the profile energy says label-free recovers part of the site-marginal
+structure, against +0.73 for combined.
+
+Testing §47's original question — does a genuinely good label-free *density* give useful geometry —
+needs an objective whose optimum is the density over the discrete support (discrete/masked corruption,
+or a contrastive term over non-viable one-hots), not more steps of this one.
+
+Sign note: job 64731505 negated the energy, so `g2-support.json` is the exact reflection of its output
+(AUROC → 1−AUROC, ρ → −ρ); `g2-support-raw.json` keeps the job's bytes and `g1_eqm.py` is fixed. The
+probe independently reproduces §47's AUROCs (0.641/0.640/0.834/0.774 vs 0.653/0.643/0.810/0.771; the
+residual is final-EMA vs inner-r²-selected step).

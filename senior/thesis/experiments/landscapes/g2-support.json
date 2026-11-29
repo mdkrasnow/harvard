@@ -1,0 +1,167 @@
+{
+ "protocol": "spec \u00a747 amendment 3",
+ "corrupt_t": 0.5,
+ "runs": {
+  "direct-eqm_only-K-s0": {
+   "step": 20000,
+   "viability_auroc": 0.642598,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.185722,
+   "rho_vs_profile": 0.269991,
+   "frac_viable": 0.140875
+  },
+  "direct-eqm_only-C-s0": {
+   "step": 20000,
+   "viability_auroc": 0.558026,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.233488,
+   "rho_vs_profile": 0.346236,
+   "frac_viable": 0.4585
+  },
+  "direct-eqm_only-W-s0": {
+   "step": 20000,
+   "viability_auroc": 0.668631,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.174326,
+   "rho_vs_profile": 0.265107,
+   "frac_viable": 0.34025
+  },
+  "direct-eqm_only-I-s0": {
+   "step": 20000,
+   "viability_auroc": 0.659544,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.2098,
+   "rho_vs_profile": 0.293612,
+   "frac_viable": 0.294875
+  },
+  "direct-eqm_only-M-s0": {
+   "step": 20000,
+   "viability_auroc": 0.674274,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.219685,
+   "rho_vs_profile": 0.316297,
+   "frac_viable": 0.2975
+  },
+  "dot-eqm_only-K-s0": {
+   "step": 20000,
+   "viability_auroc": 0.64637,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.196263,
+   "rho_vs_profile": 0.289787,
+   "frac_viable": 0.140875
+  },
+  "dot-eqm_only-C-s0": {
+   "step": 20000,
+   "viability_auroc": 0.558871,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.228544,
+   "rho_vs_profile": 0.342877,
+   "frac_viable": 0.4585
+  },
+  "dot-eqm_only-W-s0": {
+   "step": 20000,
+   "viability_auroc": 0.662042,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.175897,
+   "rho_vs_profile": 0.268909,
+   "frac_viable": 0.34025
+  },
+  "dot-eqm_only-I-s0": {
+   "step": 20000,
+   "viability_auroc": 0.656663,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.211886,
+   "rho_vs_profile": 0.305616,
+   "frac_viable": 0.294875
+  },
+  "dot-eqm_only-M-s0": {
+   "step": 20000,
+   "viability_auroc": 0.678553,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.237641,
+   "rho_vs_profile": 0.343669,
+   "frac_viable": 0.2975
+  },
+  "direct-combined-K-s0": {
+   "step": 20000,
+   "viability_auroc": 0.893337,
+   "clean_vs_corrupt_auroc": 0.590075,
+   "rho_vs_potts": 0.721554,
+   "rho_vs_profile": 0.744264,
+   "frac_viable": 0.140875
+  },
+  "direct-combined-C-s0": {
+   "step": 20000,
+   "viability_auroc": 0.771237,
+   "clean_vs_corrupt_auroc": 0.918414,
+   "rho_vs_potts": 0.76049,
+   "rho_vs_profile": 0.742496,
+   "frac_viable": 0.4585
+  },
+  "direct-combined-W-s0": {
+   "step": 20000,
+   "viability_auroc": 0.796641,
+   "clean_vs_corrupt_auroc": 0.937867,
+   "rho_vs_potts": 0.726943,
+   "rho_vs_profile": 0.709208,
+   "frac_viable": 0.34025
+  },
+  "direct-combined-I-s0": {
+   "step": 20000,
+   "viability_auroc": 0.882046,
+   "clean_vs_corrupt_auroc": 0.973097,
+   "rho_vs_potts": 0.759585,
+   "rho_vs_profile": 0.726439,
+   "frac_viable": 0.294875
+  },
+  "direct-combined-M-s0": {
+   "step": 20000,
+   "viability_auroc": 0.828472,
+   "clean_vs_corrupt_auroc": 0.999065,
+   "rho_vs_potts": 0.710811,
+   "rho_vs_profile": 0.72587,
+   "frac_viable": 0.2975
+  },
+  "dot-combined-K-s0": {
+   "step": 20000,
+   "viability_auroc": 0.896575,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.74888,
+   "rho_vs_profile": 0.71369,
+   "frac_viable": 0.140875
+  },
+  "dot-combined-C-s0": {
+   "step": 20000,
+   "viability_auroc": 0.587744,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.672894,
+   "rho_vs_profile": 0.613028,
+   "frac_viable": 0.4585
+  },
+  "dot-combined-W-s0": {
+   "step": 20000,
+   "viability_auroc": 0.785852,
+   "clean_vs_corrupt_auroc": 0.755233,
+   "rho_vs_potts": 0.531362,
+   "rho_vs_profile": 0.600425,
+   "frac_viable": 0.34025
+  },
+  "dot-combined-I-s0": {
+   "step": 20000,
+   "viability_auroc": 0.874459,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.732732,
+   "rho_vs_profile": 0.673927,
+   "frac_viable": 0.294875
+  },
+  "dot-combined-M-s0": {
+   "step": 20000,
+   "viability_auroc": 0.725666,
+   "clean_vs_corrupt_auroc": 1.0,
+   "rho_vs_potts": 0.722567,
+   "rho_vs_profile": 0.67371,
+   "frac_viable": 0.2975
+  }
+ },
+ "provenance": "job 64731505 (COMPLETED 02:32:32, 20/20 runs); the probe negated the energy, so these values are the exact reflection AUROC -> 1-AUROC, rho -> -rho of that job's output, matching p2_analyze's orientation. g1_eqm.py is fixed."
+}

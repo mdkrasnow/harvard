@@ -186,5 +186,12 @@
   "purpose": "\u00a747 amendment-2 rescore, rerun with per-fold ridge prediction caching",
   "submitted": "2026-11-29",
   "outcome": "COMPLETED, g2-rescore.json written; 5/5 ridge folds cached (~25 min each). Rules 1, 4 and 5 fired: primary negative stands, 0.572 withdrawn, readout must be fixed before more grid time"
+ },
+ {
+  "job_id": "64731505",
+  "partition": "sapphire",
+  "purpose": "\u00a747 amendment-3 support probe (--p2-support-probe): viability vs clean/corrupt AUROC and rho against the cached nulls, from the existing checkpoints",
+  "submitted": "2026-11-29",
+  "outcome": "COMPLETED 02:32:32, 20/20 runs, g2-support.json. Label-free clean/corrupt AUROC = 1.000 on every run vs viability 0.64: the objective is solved, viability is not identified. Retracts \u00a747's 'failed their own density objective'. Probe had the energy negated; committed file is the exact reflection and the code is fixed"
  }
 ]
