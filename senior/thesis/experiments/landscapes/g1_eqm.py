@@ -35,10 +35,20 @@ DIGITS = np.stack([(np.arange(160000)//20**p) % 20 for p in (3, 2, 1, 0)], 1)
 SITE39 = 20**3
 
 P2_FOLDS = ('K', 'C', 'W', 'I', 'M')  # §46 pairwise-score percentiles 10/30/50/70/90, fixed in §47
-P2_ARMS = (('direct', 'eqm_only'), ('dot', 'eqm_only'), ('direct', 'combined'), ('dot', 'combined'))
+P2_ARMS = (('direct', 'eqm_only'), ('dot', 'eqm_only'), ('direct', 'combined'), ('dot', 'combined'),
+           # Checkpoint 2.4 requires the same scalar architecture trained ONLY on function labels, so
+           # that §47's "+0.365 for adding labels" splits into architecture, EqM training and
+           # supervision. Appended, never inserted: P2_GRID is indexed by the sbatch array and the
+           # 40 runs of §47 are committed evidence, so indices 0-39 must keep their identities.
+           ('direct', 'supervised'), ('dot', 'supervised'))
 P2_SEEDS = (0, 1)
+P2_FRACS = (0.5, 0.25)  # §48 training-set-size curve; the existing arms are the frac-1.0 point
 P2_GRID = [dict(kind=k, objective=o, fold=v, seed=s)
            for k, o in P2_ARMS for v in P2_FOLDS for s in P2_SEEDS]
+# Appended for the same reason the supervised arm was: P2_GRID is the sbatch array's index space and
+# runs 0-59 are committed evidence. 60-79 are frac 0.5, 80-99 frac 0.25.
+P2_GRID += [dict(kind=k, objective='supervised', fold=v, seed=s, frac=f)
+            for f in P2_FRACS for k in ('direct', 'dot') for v in P2_FOLDS for s in P2_SEEDS]
 P2_SIZE, P2_STEPS, P2_EVALS, P2_EMA, P2_LR = (6, 256), 20000, (5000, 10000, 20000), 0.999, 1e-4
 INNER_FRAC, SPLIT_SEED = 0.1, 20261128
 POTTS_L2, POTTS_STEPS, POTTS_LR = (1e-4, 1e-3, 1e-2, 1e-1, 1.0), 1000, 0.1
@@ -71,6 +81,23 @@ def split(F, fold, seed=SPLIT_SEED):
     inner, train = out[perm[:n]], np.sort(out[perm[n:]])
     viable = train[F[train] >= FLOOR]
     return train, np.sort(inner), viable
+
+
+def train_set(F, cfg):
+    """(train, viable) for one run config, after the §48 training-set-size subsample.
+
+    The subsample is drawn from SPLIT_SEED, not from cfg['seed']: the size axis must vary the DATA
+    while the run seed varies only the optimizer, and a single permutation makes the smaller sizes
+    nested subsets of the larger ones, so the curve is a refinement rather than a family of
+    unrelated draws. Both p2_train and the analysis read sizes through here, so there is one
+    definition of what a run's training set is."""
+    train, _, viable = split(F, cfg['fold'])
+    frac = cfg.get('frac', 1.0)
+    if frac < 1:
+        order = np.random.default_rng(SPLIT_SEED).permutation(len(train))
+        train = np.sort(train[order[:int(round(frac*len(train)))]])
+        viable = train[F[train] >= FLOOR]
+    return train, viable
 
 
 def readout(e_inner, f_inner, e_all):
@@ -207,7 +234,7 @@ def p2_train(cfg, F, run_dir, device, steps=P2_STEPS, evals=P2_EVALS, size=P2_SI
         return 'done'
     if device == 'cuda':
         fit._gpu_settings()
-    train, _, viable = split(F, cfg['fold'])
+    train, viable = train_set(F, cfg)
     pool = viable if cfg['objective'] == 'eqm_only' else train
     Xall = image(np.arange(160000))
     mu, sd = Xall[train].mean((0, 2, 3), keepdims=True), Xall[train].std((0, 2, 3), keepdims=True)
@@ -267,7 +294,9 @@ def p2_train(cfg, F, run_dir, device, steps=P2_STEPS, evals=P2_EVALS, size=P2_SI
 
 
 def p2_name(c):
-    return f"{c['kind']}-{c['objective']}-{c['fold']}-s{c['seed']}"
+    # The frac suffix appears only below 1.0, so every §47/§48 run directory keeps its name.
+    frac = '' if c.get('frac', 1.0) == 1 else f"-f{int(round(100*c['frac']))}"
+    return f"{c['kind']}-{c['objective']}-{c['fold']}-s{c['seed']}{frac}"
 
 
 def score_one(F, folds, fold, fhat):
@@ -581,6 +610,144 @@ def p2_support_probe(root, data_dir, t=P2_PROBE_T):
                   flush=True)
 
 
+P2_ENRICH_Q = (0.01, 0.05, 0.10)  # top-fraction cutoffs for enrichment, as fractions of the fold
+WT = 'VDGV'  # Wu et al. 2016 wild type at sites 39/40/41/54; F is in units of its fitness
+P2_DIST_MIN = 50  # a mutation-distance stratum below this is not scored rather than scored noisily
+
+
+def _rank(score, f, qs=P2_ENRICH_Q):
+    """Calibration-invariant ranking summary of `score` (higher = predicted fitter) against `f`.
+
+    Every statistic here is a function of the ORDER of `score` alone, so composing any strictly
+    increasing calibration -- isotonic, linear, or none -- leaves all of them unchanged. That is
+    what makes these numbers admissible under §47 amendment 2 rule 5, which forbids any statistic
+    the readout can move. precision@k is reported with its own chance level q as `lift`, because
+    the top-k of a fold with 23% viable genotypes is not a 50/50 baseline."""
+    out = dict(n=int(len(f)), rho=gb1.Folds._rho(score, f))
+    pred, truth = np.argsort(-score, kind='stable'), np.argsort(-f, kind='stable')
+    for q in qs:
+        k = max(1, int(round(q*len(f))))
+        hit = len(np.intersect1d(pred[:k], truth[:k]))/k
+        out[f'top{int(round(q*100))}'] = float(hit)        # precision@k == recall@k, chance is q
+        out[f'lift{int(round(q*100))}'] = float(hit/q)
+    return out
+
+
+def p2_ablate(root, data_dir):
+    """Checkpoints 2.3/2.4 (spec §48): the three-way ablation, on calibration-invariant metrics only.
+
+    eqm_only / supervised / combined share one architecture, one split, one budget and one eval
+    protocol, so §47's single "+0.365 for adding labels" lump decomposes additively:
+
+        supervised - ridge      architecture, holding the label information fixed
+        supervised - eqm_only   supervision, holding the architecture fixed
+        combined   - supervised  what the transport term buys ON TOP of supervision
+        (the last two sum to combined - eqm_only, the §47 lump)
+
+    Only the order of -E is ever used. The eval step is therefore selected by inner-split SPEARMAN,
+    not by the inner-split calibrated R² of p2_analyze: R² is a function of the calibration, so
+    selecting on it would smuggle the retracted readout back in through the selection rule even
+    though every reported statistic is invariant to it.
+
+    Reads cached energies, cached nulls and cached ridge predictions only -- no retraining."""
+    out = HERE/'g2-ablation.json'
+    assert not out.exists(), 'refusing to overwrite'
+    root, F = Path(root), gb1.load(data_dir)
+    folds = gb1.Folds(F)
+    wt = int(np.asarray([AA.index(c) for c in WT]) @ (20**np.arange(3, -1, -1)))
+    assert abs(F[wt]-1) < 0.05, f'{WT} should have fitness 1 by construction, got {F[wt]}'
+    dist = (DIGITS != DIGITS[wt]).sum(1)
+    res = dict(protocol='spec §48', metrics='calibration-invariant only: Spearman and precision@k',
+               enrich_q=list(P2_ENRICH_Q), wt=WT, step_selection='inner-split Spearman of -E vs fitness',
+               folds=list(P2_FOLDS), seeds=list(P2_SEEDS), runs={}, baselines={}, distance={})
+    meas = {v: folds.cubes[AA.index(v)][0][np.isfinite(F[folds.cubes[AA.index(v)][0]])] for v in P2_FOLDS}
+
+    for v in P2_FOLDS:  # the supervised reference and the two densities, on the same held-out cubes
+        res['baselines'][f'ridge-{v}'] = _rank(np.load(root/f'ridge-o2-{v}.npy')[meas[v]], F[meas[v]])
+        for null in ('potts', 'profile'):  # cached `E` is -log-density, so the score is -E
+            z = np.load(root/f'{null}-{v}.npz', allow_pickle=False)['E']
+            res['baselines'][f'{null}-{v}'] = _rank(-z[meas[v]], F[meas[v]])
+
+    for cfg in P2_GRID:
+        d = root/p2_name(cfg)
+        if not (d/'DONE').exists():
+            print('MISSING', p2_name(cfg), flush=True)
+            continue
+        _, inner, _ = split(F, cfg['fold'])
+        nodes, keep = folds.cubes[AA.index(cfg['fold'])][0], meas[cfg['fold']]
+        pick = None
+        for step in P2_EVALS:
+            p = d/f'energy-{step:07d}.npz'
+            if not p.exists():
+                continue
+            e = np.load(p)['ema']
+            ri = gb1.Folds._rho(-e[inner], F[inner])
+            if pick is None or ri > pick[0]:
+                pick = (ri, step, e)
+        assert pick is not None, f'no eval dumps in {d}'
+        e = pick[2]
+        r = _rank(-e[keep], F[keep])
+        r.update(cfg, frac=cfg.get('frac', 1.0), n_train=int(len(train_set(F, cfg)[0])),
+                 step=pick[1], inner_rho=pick[0],
+                 viability_auroc=auroc(-e[nodes], np.nan_to_num(F[nodes], nan=-1) >= FLOOR))
+        res['runs'][p2_name(cfg)] = r
+        res['distance'][p2_name(cfg)] = {
+            str(dd): _rank(-e[s], F[s]) for dd in (1, 2, 3, 4)
+            for s in [keep[dist[keep] == dd]] if len(s) >= P2_DIST_MIN}
+        print(p2_name(cfg), 'step %d rho %+.3f top1 %.3f' % (r['step'], r['rho'], r['top1']), flush=True)
+
+    def cell(kind, obj, v, key, frac=1.0):  # seeds averaged within an arm x fold cell, as in §47
+        x = [res['runs'][n][key] for s in P2_SEEDS
+             for n in [p2_name(dict(kind=kind, objective=obj, fold=v, seed=s, frac=frac))]
+             if n in res['runs']]
+        return float(np.mean(x)) if x else None
+
+    # Training-set-size curve: the supervised arm only, refit at each size (the frac suffix keeps
+    # those runs out of every frac-1.0 cell above, so the decomposition is unaffected).
+    res['size_curve'] = {}
+    for kind in ('direct', 'dot'):
+        for frac in (1.0,)+P2_FRACS:
+            per = {v: cell(kind, 'supervised', v, 'rho', frac) for v in P2_FOLDS}
+            per = {v: x for v, x in per.items() if x is not None}
+            if not per:
+                continue
+            n = [res['runs'][n]['n_train'] for n in res['runs']
+                 if res['runs'][n].get('frac') == frac and res['runs'][n]['kind'] == kind]
+            res['size_curve'][f'{kind}-f{int(round(100*frac))}'] = dict(
+                frac=frac, n_train=int(np.mean(n)) if n else None,
+                per_fold={v: round(x, 4) for v, x in per.items()},
+                mean_rho=round(float(np.mean(list(per.values()))), 4),
+                mean_top1=round(float(np.mean([cell(kind, 'supervised', v, 'top1', frac)
+                                               for v in per])), 4))
+
+    dec, defect = {}, []
+    for key in ('rho', 'top1'):
+        for kind in ('direct', 'dot'):
+            rows = {}
+            for v in P2_FOLDS:
+                eqm, sup, comb = (cell(kind, o, v, key) for o in ('eqm_only', 'supervised', 'combined'))
+                if None in (eqm, sup, comb):
+                    continue
+                rows[v] = dict(eqm_only=round(eqm, 4), supervised=round(sup, 4), combined=round(comb, 4),
+                               ridge=round(res['baselines'][f'ridge-{v}'][key], 4),
+                               architecture=round(sup-res['baselines'][f'ridge-{v}'][key], 4),
+                               supervision=round(sup-eqm, 4), eqm_on_top=round(comb-sup, 4),
+                               total=round(comb-eqm, 4))
+            dec[f'{kind}-{key}'] = dict(per_fold=rows, mean={
+                k: round(float(np.mean([r[k] for r in rows.values()])), 4) for k in next(iter(rows.values()))
+            } if rows else None)
+            if key == 'rho' and rows and dec[f'{kind}-{key}']['mean']['supervision'] <= 0:
+                defect.append(kind)
+    res['decomposition'] = dec
+    # A supervised regression that cannot out-rank a label-free density on held-out fitness is not a
+    # finding about EqM: it is an arm that did not receive its labels. Record it as a defect.
+    res['harness_defect_supervised_not_above_eqm_only'] = defect
+    out.write_text(json.dumps(res, indent=1))
+    print(json.dumps({k: v['mean'] for k, v in dec.items()}, indent=1))
+    if defect:
+        print('HARNESS DEFECT: supervised does not beat eqm_only on rho for', defect, flush=True)
+
+
 def p2_smoke(data_dir):
     """Every arm trains tiny on CPU and dumps energies; kill-and-resume is bit-exact; the null fits."""
     import tempfile
@@ -618,6 +785,20 @@ def self_test():
     assert set(viable) <= set(tr) and (F[viable] >= FLOOR).all()
     assert abs(len(inner)/(len(tr)+len(inner))-INNER_FRAC) < 0.01
 
+    # The size axis must be nested and must not touch the fold or the inner split, or a drop in rho
+    # at 25% would be confounded with a different held-out region.
+    base, _ = train_set(F, dict(fold='K'))
+    half, hv = train_set(F, dict(fold='K', frac=0.5))
+    quart, _ = train_set(F, dict(fold='K', frac=0.25))
+    assert np.array_equal(base, tr), 'frac 1.0 must leave the training set exactly as split() made it'
+    assert set(quart) <= set(half) <= set(base), 'the size curve must be nested'
+    assert abs(len(half)/len(base)-0.5) < 1e-3 and abs(len(quart)/len(base)-0.25) < 1e-3
+    assert not np.intersect1d(half, inner).size, 'the subsample must not reach the inner split'
+    assert set(hv) <= set(half) and (F[hv] >= FLOOR).all()
+    assert p2_name(dict(kind='direct', objective='supervised', fold='K', seed=0)) == \
+        p2_name(dict(kind='direct', objective='supervised', fold='K', seed=0, frac=1.0)) == \
+        'direct-supervised-K-s0', 'frac 1.0 must not rename the existing runs'
+
     from sklearn.metrics import roc_auc_score  # reference for the tie-aware rank statistic
     for _ in range(5):
         pos = rng.random(400) < 0.3
@@ -633,6 +814,16 @@ def self_test():
     # downstream and misreport an uninformative arm as unevaluable. 8 of the 40 §47 runs hit this.
     assert gb1.Folds._rho(np.ones(50), rng.standard_normal(50)) == 0.0, 'constant predictor must score 0'
     assert gb1.Folds._rho(np.arange(50.0), np.arange(50.0)) > 0.999, 'rho must still be rho otherwise'
+
+    # The §48 ranking metrics must be exactly invariant to any strictly increasing calibration --
+    # that invariance is the whole licence for reporting them while the readout stays retracted.
+    fv = rng.random(2000)
+    sc = -(3*fv+0.3*rng.standard_normal(2000))          # an "energy": low where fitness is high
+    base = _rank(-sc, fv)
+    for g in (lambda z: 2*z+5, np.expm1, lambda z: np.sign(z)*np.abs(z)**1.7):
+        assert _rank(g(-sc), fv) == base, 'rank metrics moved under a monotone calibration'
+    assert _rank(fv, fv)['top1'] == 1.0 and _rank(fv, fv)['lift1'] == 100.0, 'perfect ranking is top1=1'
+    assert abs(_rank(rng.random(4000), rng.random(4000))['lift5']-1) < 0.5, 'chance lift is ~1'
 
     # Both calibrations must agree on orientation and must refuse a negatively-ordered energy
     # identically, so a collapse means the same thing in the primary and in the sensitivity.
@@ -685,6 +876,9 @@ if __name__ == '__main__':
     elif '--p2-rescore' in a:
         i = a.index('--p2-rescore')
         p2_rescore(a[i+1], a[i+2])
+    elif '--p2-ablate' in a:
+        i = a.index('--p2-ablate')
+        p2_ablate(a[i+1], a[i+2])
     elif '--p2-support-probe' in a:
         i = a.index('--p2-support-probe')
         p2_support_probe(a[i+1], a[i+2])

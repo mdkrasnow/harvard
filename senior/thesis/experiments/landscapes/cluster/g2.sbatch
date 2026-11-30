@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
-# §47 run array. One task = PACK runs on one full A100 (indices into g1_eqm.P2_GRID, 40 runs total).
-# Production submit:  sbatch --array=0-7%8 g2.sbatch
+# §47/§48 run array. One task = PACK runs on one full A100 (indices into g1_eqm.P2_GRID, 100 runs).
+# idx = SLURM_ARRAY_TASK_ID*PACK + j, so with PACK=5: tasks 0-7 are §47's 40 runs (committed
+# evidence, do not resubmit), tasks 8-11 are §48's 20 supervised-only runs and tasks 12-19 are
+# §48's training-set-size curve (supervised at 50% and 25% of the training set).
+# Production submit:  sbatch --array=0-7%8 g2.sbatch      # §47
+#                     sbatch --array=8-11%4 g2.sbatch     # §48 supervised-only
+#                     sbatch --array=12-19%8 g2.sbatch    # §48 size curve
+# The supervised arm costs no double-backward through grad E, so it measured ~13x the EqM arms'
+# throughput: a PACK of 5 supervised runs finished in 17 min (job 64751188), not the ~3.7 h budgeted.
 # gpu_test is NOT a fallback: its nodes carry the feature `a100-mig` and no `a100` feature at all
 # (gpu:nvidia_a100_3g.20gb slices only), so --constraint=a100 below is unsatisfiable there and
 # sbatch rejects any such job with "Requested node configuration is not available". Smoke tests

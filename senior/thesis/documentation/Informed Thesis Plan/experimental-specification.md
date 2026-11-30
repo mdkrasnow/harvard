@@ -1368,3 +1368,40 @@ The probe re-reads the same final EMA weights of all 20 seed-0 runs and asks two
 **Instrument note.** Job 64731505 ran the probe with the energy negated, so its output is reflected relative to `p2_analyze`, which scores `auroc(-e, alive)` on the raw `fit.energy`. The committed `g2-support.json` is the exact reflection of that output (AUROC → 1−AUROC, ρ → −ρ, identities that hold including the ties-at-half convention), and `g2-support-raw.json` preserves the job's own bytes. `g1_eqm.py` now carries `p2_analyze`'s orientation, so a rerun reproduces the committed file. The probe independently reproduces §47's viability AUROCs (0.641/0.640/0.834/0.774 against 0.653/0.643/0.810/0.771), the residual being that the probe reads the final EMA checkpoint where §47 reads the inner-r²-selected step.
 
 **Cross-reference.** The `g2_launch.sh` smoke gate passed on the *absence* of error text in a log and waited for `squeue` to go empty, so a dropped connection, a purged job or a missing log all read as success and would have submitted 40 GPU-h against an unvalidated code path. It now requires positive evidence: a terminal `sacct` state of COMPLETED with exit 0:0. This is the third instance of the "absence is not evidence / evidence stored as a recomputation" family in §47 (after the uncached null energies and the discarded ridge predictions) and is fixed at the gate rather than per caller.
+
+## 48. Prospective G2 Checkpoints 2.3/2.4: the three-way ablation on calibration-invariant metrics (registered 2026-11-30; metric protocol fixed before any ablation statistic was computed)
+
+Checkpoint 2.3 of the informed proposal asks whether the GB1 landscape *enriches for experimentally beneficial variants*, and 2.4 asks what each ingredient of the method contributes. §47 cannot answer either. It reports a single lump — "adding labels is worth +0.365 walk-gain ρ" — in which three distinct interventions are superimposed: the scalar-EqM **architecture** replacing a pairwise linear model, the **EqM transport objective**, and **supervision** by fitness labels. §47 also reports every number through the isotonic readout, and §47 amendment 2 rule 5 forbids any further claim that the readout can move.
+
+This section resolves both problems at once by changing the metric rather than the readout. **Spearman ρ and precision@k are functions of the order of the predictor alone**, so composing any strictly increasing calibration — isotonic, linear, or none at all — leaves them exactly invariant. The retracted readout therefore cannot enter these statistics, and the §47 amendment-2 prohibition is satisfied without first fixing the readout. The readout remains necessary only where the margin m = 0.05 is applied in fitness *units* (the evolvability DP, hence walk-gain), and no walk-gain number appears in this section.
+
+**The missing arm.** `fit.loss` has carried a `supervised` objective since §41 and `S4_ARMS` exercises it on Sudoku, but GB1's `P2_ARMS` contained only `eqm_only` and `combined`. The ablation is therefore not a reanalysis: it requires the same architecture, split, budget and eval protocol trained on fitness labels *alone*. Those 20 runs are appended to `P2_GRID` at indices 40–59, never inserted, because `P2_GRID` is the sbatch array's index space and the 40 runs of §47 are committed evidence whose identities must not move.
+
+**Registered metrics.** Per run, on the held-out fold's measured genotypes only:
+
+1. **ρ** — Spearman of −E against fitness. Zero-variance predictors score 0, not nan, by `gb1.Folds._rho`.
+2. **precision@k** for k = 1%, 5%, 10% of the fold — the fraction of the true top-k that appears in the predicted top-k. Reported with its chance level q as `lift = precision/q`, because a fold in which 23.1% of genotypes clear the floor has no 50/50 baseline. This is the Checkpoint 2.3 quantity: it is exactly "if I pick the k variants this landscape ranks highest, how many are really in the top k".
+3. **viability AUROC** on the raw energy, as in §47 — already calibration-free, carried for continuity.
+
+**Eval-step selection is by inner-split Spearman**, not by the inner-split calibrated r² of `p2_analyze`. r² is a function of the calibration; selecting on it would reintroduce the retracted readout through the *selection rule* even though every reported statistic is invariant to it. This is a deliberate departure from §47's protocol and applies to all three objectives equally, including a rescoring of §47's 40 runs, so no arm is selected under a different rule than its comparator.
+
+**Registered decomposition.** With all three objectives on one architecture, one split, one budget and one metric, §47's lump splits additively:
+
+- `architecture` = supervised − ridge(order 2) — same label information, scalar-EqM function class instead of pairwise-linear.
+- `supervision` = supervised − eqm_only — same architecture, labels added, no transport term.
+- `eqm_on_top` = combined − supervised — what the transport term buys *on top of* supervision.
+- The last two sum identically to `combined − eqm_only`, which is the §47 lump.
+
+The ridge anchor uses the cached per-fold §46 predictions, which reproduce the published §46 walk-gain to ≤ 4.2e−3 and are predictions, not a refit. Both nulls are rescored on the same held-out sets as additional references. Cells average the two seeds, as in §47.
+
+**Registered mutation-distance curve.** Each held-out genotype's Hamming distance from the wild type VDGV, stratified 1–4, with strata below 50 members not scored rather than scored noisily. A fold holds out a site-39 residue, so distance 1 is empty by construction. This curve tests whether a predictor ranks *locally* — the regime an adaptive walk actually occupies — or only sorts the far shell where most genotypes are dead.
+
+**Registered training-set-size curve.** The supervised arm refit at 50% and 25% of its training set (indices 60–99; the existing runs are the 100% point). The subsample is drawn from one permutation seeded by `SPLIT_SEED`, so the sizes are **nested** (25% ⊂ 50% ⊂ 100%) and the axis varies the data while `cfg['seed']` varies only the optimizer. Normalization statistics and the label standardization are computed from the subsampled training set, not the full one, or the smaller sizes would leak the discarded labels through `(F − m)/s` and the curve would flatten. The inner split and the held-out fold are untouched at every size.
+
+**Pre-committed decision rules.**
+
+1. If `supervision` ≤ 0 on ρ — a supervised regression that cannot out-rank a label-free density on held-out fitness — the result is recorded as a **harness defect**, not as a finding about EqM, and the arm is debugged before anything is concluded. Enforced in code: `g2-ablation.json` carries the field `harness_defect_supervised_not_above_eqm_only`.
+2. No statistic that depends on the readout is reported in this section, including walk-gain. If a question cannot be answered calibration-free, it is deferred to the readout fix, not answered with a readout-dependent number.
+3. `architecture` is claimed only if it holds with one sign on all five folds; a mean with mixed signs is reported as unresolved at this sample size.
+
+**Provenance, stated honestly.** The metric set (Spearman and enrichment@k), the prohibition on readout-dependent numbers, the three-way decomposition and the harness-defect rule were fixed in the goal statement of 2026-11-29 before `p2_ablate` was written or run. The 20 supervised runs (job 64751188) trained before any ablation statistic existed. This *section* was written after the ρ and precision@k tables below were computed and before the training-set-size runs were submitted, so the size curve is registered ahead of its data and the ablation itself is registered ahead of its interpretation but not ahead of its arithmetic. The eval-step rule and the three decomposition identities were not altered after seeing any number.
