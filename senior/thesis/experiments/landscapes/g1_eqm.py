@@ -14,6 +14,7 @@ thing for a density and for a regression.
     python g1_eqm.py --p2-smoke DATA         # tiny CPU run of every arm; resume check; writes nothing
     python g1_eqm.py --p2-run INDEX OUTDIR DATA   # one of the 40 runs (array task), preemption-safe
     python g1_eqm.py --p2-analyze OUTDIR DATA     # -> g2-results.json
+    python g1_eqm.py --p2-ablate OUTDIR DATA      # §48 three-way ablation -> g2-ablation.json
 """
 import json
 import os
@@ -675,20 +676,25 @@ def p2_ablate(root, data_dir):
             continue
         _, inner, _ = split(F, cfg['fold'])
         nodes, keep = folds.cubes[AA.index(cfg['fold'])][0], meas[cfg['fold']]
-        pick = None
+        pick, by_step = None, {}
         for step in P2_EVALS:
             p = d/f'energy-{step:07d}.npz'
             if not p.exists():
                 continue
             e = np.load(p)['ema']
             ri = gb1.Folds._rho(-e[inner], F[inner])
+            # Held-out rho at EVERY step, not just the selected one. §48 point 6 reads the shape of
+            # this curve (label-free degrades with more transport training; supervised never peaks
+            # inside the budget), and a claim whose numbers live only in prose is a claim nobody can
+            # check -- the same defect as storing evidence as a recomputation.
+            by_step[str(step)] = dict(inner_rho=ri, rho=gb1.Folds._rho(-e[keep], F[keep]))
             if pick is None or ri > pick[0]:
                 pick = (ri, step, e)
         assert pick is not None, f'no eval dumps in {d}'
         e = pick[2]
         r = _rank(-e[keep], F[keep])
         r.update(cfg, frac=cfg.get('frac', 1.0), n_train=int(len(train_set(F, cfg)[0])),
-                 step=pick[1], inner_rho=pick[0],
+                 step=pick[1], inner_rho=pick[0], by_step=by_step,
                  viability_auroc=auroc(-e[nodes], np.nan_to_num(F[nodes], nan=-1) >= FLOOR))
         res['runs'][p2_name(cfg)] = r
         res['distance'][p2_name(cfg)] = {
@@ -739,6 +745,12 @@ def p2_ablate(root, data_dir):
             if key == 'rho' and rows and dec[f'{kind}-{key}']['mean']['supervision'] <= 0:
                 defect.append(kind)
     res['decomposition'] = dec
+    # §48 point 6: ranking as a function of training step, pooled over kinds, folds and seeds.
+    res['step_curve'] = {o: {str(s): round(float(np.mean(x)), 4) for s in P2_EVALS
+                             for x in [[r['by_step'][str(s)]['rho'] for r in res['runs'].values()
+                                        if r['objective'] == o and r.get('frac', 1.0) == 1
+                                        and str(s) in r['by_step']]] if x}
+                         for o in ('eqm_only', 'supervised', 'combined')}
     # A supervised regression that cannot out-rank a label-free density on held-out fitness is not a
     # finding about EqM: it is an arm that did not receive its labels. Record it as a defect.
     res['harness_defect_supervised_not_above_eqm_only'] = defect

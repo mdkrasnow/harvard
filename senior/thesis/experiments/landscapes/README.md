@@ -153,3 +153,75 @@ Sign note: job 64731505 negated the energy, so `g2-support.json` is the exact re
 (AUROC → 1−AUROC, ρ → −ρ); `g2-support-raw.json` keeps the job's bytes and `g1_eqm.py` is fixed. The
 probe independently reproduces §47's AUROCs (0.641/0.640/0.834/0.774 vs 0.653/0.643/0.810/0.771; the
 residual is final-EMA vs inner-r²-selected step).
+
+## What labels are actually worth: the three-way ablation (spec §48, `g2-ablation.json`)
+
+§47 reported one number — "adding labels is worth +0.365" — with three interventions inside it. §48
+adds the missing `supervised` arm (same architecture, same split, same budget, fitness labels only)
+and scores all 60 runs on **metrics that depend only on the ORDER of −E**: Spearman ρ and
+precision@k. Those are exactly invariant to any strictly increasing calibration, so the readout
+retracted in §47 amendment 2 cannot touch them — which is why 2.3/2.4 could be answered without
+first fixing the readout. The eval step is picked by inner-split *Spearman*, not inner-split r²,
+because r² is a function of the calibration and would smuggle the readout back in via selection.
+
+| ρ (5 folds × 2 seeds) | `eqm_only` | `supervised` | `combined` | ridge o2 |
+|---|---:|---:|---:|---:|
+| `direct` | 0.279 | **0.591** | 0.540 | 0.459 |
+| `dot` | 0.258 | 0.480 | 0.427 | 0.459 |
+
+Decomposition (ρ, `direct` / `dot`): **architecture** (supervised − ridge) +0.132 / +0.021 ·
+**supervision** (supervised − eqm_only) +0.311 / +0.223 · **EqM on top** (combined − supervised)
+**−0.051 / −0.053**.
+
+- **Supervision is nearly the whole effect**, and the transport term is a net *cost* once labels are
+  present — negative on all 5 fold cells for both kinds (8/10 and 7/10 at fold × seed resolution).
+  §47 could not see this because it had no supervised arm, so `combined` looked like evidence for the
+  objective. It is not.
+- **Label-free ranking gets worse the better the transport objective is optimized**: ρ 0.268 → 0.261
+  → 0.248 at 5k/10k/20k steps, worse at 20k than 5k in 18/20 runs, and the selected step is 5k in
+  19/20 runs. The supervised arm is the opposite — 0.461 → 0.500 → 0.536, still rising at the budget
+  ceiling in 18/20 runs, so `supervision` and `architecture` above are **lower bounds**. Same 20k
+  steps for every arm; each is scored at its own best checkpoint. This is amendment 3's
+  identifiability argument showing up as a training dynamic: more optimization of the density
+  objective actively removes ranking ability rather than leaving it flat.
+- **Label-free enrichment is exactly chance**: precision@1% = 0.009 (`direct`) and 0.007 (`dot`)
+  against a 0.010 baseline — lift 0.91 and 0.65 — while the Potts/profile densities reach ρ 0.47–0.80
+  on the same cubes. Checkpoint 2.3 is met by the supervised and combined arms, not by label-free.
+- **`direct` > `dot` on 15/15 fold × objective cells** (+0.110 supervised, +0.113 combined). This
+  supersedes amendment 2's "margin collapses to 0.017, unresolved": that collapse was the readout
+  moving the number. `direct` also beats pairwise ridge by +0.132 on all 5 folds with the same labels;
+  `dot` does not (negative on M), so no architecture claim is made for `dot`.
+
+Mutation-distance curve (ρ; distance 1 is empty because every fold holds out a site-39 residue):
+
+| distance from VDGV | n | `eqm_only` | `supervised` | `combined` |
+|---|---:|---:|---:|---:|
+| 2 | 56 | −0.246 | 0.877 | 0.874 |
+| 3 | 1,061 | +0.003 | 0.796 | 0.783 |
+| 4 | 6,604 | +0.295 | 0.538 | 0.476 |
+
+The supervised arms decay with distance and are strongest in the near shell, which is where an
+adaptive walk lives. Label-free is **negative at distance 2** and positive only in the far shell,
+where ρ is mostly a dead-vs-alive sort — so its aggregate 0.279 is not weak local ranking, it is no
+local ranking plus a viability signal. Independent confirmation of amendment 3's identifiability
+argument from a direction that probe did not test.
+
+    python g1_eqm.py --p2-ablate OUTDIR DATA     # -> g2-ablation.json, from cached energies only
+
+**Training-set-size curve** (supervised arm, nested subsamples; `size_curve` in the artifact):
+
+| n_train | `direct` ρ | `direct` prec@1% | `dot` ρ | `dot` prec@1% |
+|---:|---:|---:|---:|---:|
+| 127,474 | 0.591 | 0.617 | 0.480 | 0.644 |
+| 63,737 | 0.584 | 0.599 | 0.496 | 0.614 |
+| 31,868 | 0.583 | 0.514 | 0.489 | 0.589 |
+
+ρ is **saturated** — 4× less data costs `direct` 0.007 — while precision@1% is not (−0.103 `direct`,
+−0.055 `dot`, monotone in both). 32k labels fix the global ordering; the other 95k buy resolution at
+the *top*, which is the only regime a protein engineer uses. Report ρ alone and you would conclude
+GB1's labels are exhausted at a quarter of the data.
+
+`direct` at **25%** of the labels still beats pairwise ridge at 100% on all 5 folds (mean +0.124 vs
++0.132 at full data), so the architecture effect is not a data-volume artifact. Untested: how
+`eqm_only`/`combined` scale with data — the transport-as-regularizer hypothesis at small n is the one
+condition where `eqm_on_top` could turn positive.

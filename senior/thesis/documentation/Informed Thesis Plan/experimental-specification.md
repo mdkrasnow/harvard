@@ -1405,3 +1405,78 @@ The ridge anchor uses the cached per-fold §46 predictions, which reproduce the 
 3. `architecture` is claimed only if it holds with one sign on all five folds; a mean with mixed signs is reported as unresolved at this sample size.
 
 **Provenance, stated honestly.** The metric set (Spearman and enrichment@k), the prohibition on readout-dependent numbers, the three-way decomposition and the harness-defect rule were fixed in the goal statement of 2026-11-29 before `p2_ablate` was written or run. The 20 supervised runs (job 64751188) trained before any ablation statistic existed. This *section* was written after the ρ and precision@k tables below were computed and before the training-set-size runs were submitted, so the size curve is registered ahead of its data and the ablation itself is registered ahead of its interpretation but not ahead of its arithmetic. The eval-step rule and the three decomposition identities were not altered after seeing any number.
+
+### §48 outcome, part 1: the decomposition and the mutation-distance curve (2026-11-30, jobs 64751188 + `g2-ablation.json`)
+
+The 20 supervised runs completed on `gpu_requeue` (tasks 8–11, all `COMPLETED` exit `0:0`, 17 min per packed task — the supervised objective has no double-backward through ∇E and measured ≈ 13× the EqM arms' throughput). All 60 runs were then scored from the cached energies in 18 s. **Decision rule 1 did not fire**: `supervision` is positive on every fold for both kinds, so the arm received its labels and these are results.
+
+| metric | `eqm_only` | `supervised` | `combined` | ridge (order 2) |
+|---|---:|---:|---:|---:|
+| `direct` ρ | 0.279 | **0.591** | 0.540 | 0.459 |
+| `dot` ρ | 0.258 | 0.480 | 0.427 | 0.459 |
+| `direct` precision@1% | 0.009 | **0.617** | 0.610 | 0.559 |
+| `dot` precision@1% | 0.007 | 0.644 | 0.646 | 0.559 |
+
+The §47 lump decomposes as (ρ; `direct` / `dot`, five-fold means):
+
+| component | `direct` | `dot` | sign unanimous over folds |
+|---|---:|---:|---|
+| `architecture` = supervised − ridge | **+0.132** | +0.021 | yes (5/5) / **no** (M −0.156) |
+| `supervision` = supervised − eqm_only | **+0.311** | +0.223 | yes (5/5) / yes (5/5) |
+| `eqm_on_top` = combined − supervised | **−0.051** | −0.053 | yes (5/5) / yes (5/5) |
+| `total` = combined − eqm_only (the §47 lump) | +0.261 | +0.169 | yes / yes |
+
+**1. Supervision is where essentially all of the performance lives.** +0.311 ρ of the +0.261 total for `direct`, and the whole of the precision@1% effect: +0.608 of +0.601. Labels, not the objective, are what make this landscape rank.
+
+**2. The label-free arm has exactly chance enrichment.** precision@1% is 0.009 for `direct` and 0.007 for `dot` against a chance level of 0.010 — lift 0.91 and 0.65. §47 reached a version of this through the readout; it is now readout-free and far sharper. On the same held-out cubes the Potts and profile densities score ρ 0.47–0.80, so this is not a hard task that nothing can do; it is specifically the label-free EqM energy that cannot pick a top-k. Combined with §47 amendment 3 — those same energies are *perfect* clean/corrupt discriminators, AUROC 1.000 — the picture is complete: the label-free objective is solved, and its solution carries no information about which variants are beneficial. **Checkpoint 2.3 is met by the supervised and combined arms and is not met by the label-free arm, by a margin that no calibration can move.**
+
+**3. The transport term is a net cost once labels are present.** `eqm_on_top` is negative on all five seed-averaged fold cells for both kinds, −0.051 and −0.053 ρ. At the level of individual fold × seed cells the effect is consistent but not uniform — negative in 8/10 cells for `direct` (sd 0.047) and 7/10 for `dot` (sd 0.065) — so it is reported as a reliable sign at fold resolution and as an effect of roughly one within-cell standard deviation, not as a per-run certainty. This is the most consequential number in the section for the thesis argument. §47 could not see it, because it had no `supervised` arm: `combined` was the best thing it had, so the transport term looked like the source of the performance. It is not. On GB1, at this size and budget, EqM training subtracts from ranking quality relative to pure supervision on the same architecture. The remaining defensible claim for the objective is not that it improves evolvability prediction but that it buys the support geometry measured in §47 amendment 3 (clean/corrupt 0.884–0.951 against the supervised arm's untested value) at a cost of ≈ 0.05 ρ. Whether that geometry is worth anything downstream is exactly Checkpoint 3.x and is not settled here.
+
+**4. The architecture claim holds for `direct` and fails rule 3 for `dot`.** `direct`-supervised beats pairwise ridge by +0.132 ρ with identical label information, positive on all five folds (K +0.074, C +0.136, W +0.239, I +0.164, M +0.045). `dot` averages +0.021 but is negative on M (−0.156), so by pre-committed rule 3 **no architecture claim is made for `dot`**. The scalar-EqM function class is therefore doing real work over a pairwise-linear model of the same labels, and it is the `direct` parameterization specifically that does it.
+
+**5. `direct` beats `dot` on all five folds in all three objectives — 15/15.** Mean margins +0.022 (`eqm_only`), +0.110 (`supervised`), +0.113 (`combined`). **This supersedes §47 amendment 2's finding that the margin "collapses from 0.130 to 0.017" and that the architectural contrast is unresolved.** The collapse was the readout moving the number: on a metric the readout cannot touch, the margin is ≈ 0.11 with unanimous sign across 15 fold × objective cells. Amendment 2's rule-3 verdict ("no architectural claim is made from it") is withdrawn and replaced by this, with the scope limit that the claim is about *ranking* held-out fitness, not about walk-gain, which remains blocked on the readout.
+
+**6. The checkpoint-selection pattern is itself a result, and it bounds two of the numbers above** (post hoc and descriptive: this per-step sweep was not registered, and it changes no registered statistic — the selection rule stays inner-split Spearman and every number in the tables above is unaltered). The selected eval step is 20,000 in **20/20** supervised runs, 5,000 in **19/20** `eqm_only` runs, and mixed for `combined` (9/5/6 across 5k/10k/20k). Scoring every run at every step rather than at its selected one shows why:
+
+| objective | ρ at 5k | ρ at 10k | ρ at 20k |
+|---|---:|---:|---:|
+| `eqm_only` | 0.268 | 0.261 | **0.248** |
+| `supervised` | 0.461 | 0.500 | **0.536** |
+| `combined` | 0.484 | 0.439 | 0.452 |
+
+Two consequences. First, the supervised arm **never peaks inside the budget** — 18/20 runs are still improving from 10k to 20k — so `supervision` (+0.311) and `architecture` (+0.132) are **lower bounds**, and the true gap to the label-free arm is wider than reported. All arms received the identical 20,000 steps, so this is not a compute asymmetry; each arm is scored at its own best checkpoint, which is the registered protocol.
+
+Second, and more interesting: **the label-free arm's held-out ranking degrades monotonically as the transport objective is optimized further** — 0.268 → 0.261 → 0.248, with 18/20 runs worse at 20k than at 5k. This is §47 amendment 3's identifiability argument observed as a *training dynamic* rather than inferred from an endpoint. If the objective were under-optimized, more steps would help; if it were merely uninformative about viability, more steps would be neutral. Instead the ranking gets actively worse, which is what "the loss is being driven down along a direction orthogonal to the one evolvability needs" predicts: late training buys clean/corrupt separation (AUROC 1.000 by the end, amendment 3) by reshaping an energy whose viability ordering is unconstrained. The label-free arm is not a model that needs more training; it is a model whose objective points away from the target.
+
+**Mutation-distance curve** (ρ, mean over folds and seeds; stratum 1 is empty by construction because every fold holds out a site-39 residue):
+
+| distance from VDGV | n per fold | `eqm_only` | `supervised` | `combined` |
+|---|---:|---:|---:|---:|
+| 2 | 56 | −0.246 | 0.877 | 0.874 |
+| 3 | 1,061 | +0.003 | 0.796 | 0.783 |
+| 4 | 6,604 | +0.295 | 0.538 | 0.476 |
+
+The supervised arms decay monotonically with distance, which is what extrapolation away from the training distribution should look like, and they are *strongest* in the near shell — the regime an adaptive walk actually occupies. The label-free arm does the exact opposite: **negative at distance 2, zero at distance 3, and positive only in the far shell**, which is the stratum where the viable fraction is lowest and where ρ against fitness is largely a dead-versus-alive sort. Its aggregate ρ of 0.279 is therefore not weak local ranking; it is no local ranking at all plus a viability signal in the far shell. This is an independent confirmation of amendment 3's identifiability argument from a direction amendment 3 did not test, and it is the strongest available statement of why a good label-free density fit does not yield applicable geometry on this support.
+
+**What §48 part 1 supersedes in §47.** (i) The "+0.365 for adding labels" lump is replaced by the three-way decomposition above; the lump conflated a +0.31 supervision effect with a −0.05 transport effect and a +0.13 architecture effect. (ii) §47's implicit attribution of the `combined` arm's performance to EqM training is withdrawn: `supervised` alone is better. (iii) §47 amendment 2's "unresolved at this sample size" verdict on `direct` − `dot` is superseded for ranking metrics, as described in point 5. (iv) §47's viability-AUROC framing of the label-free deficit is retained but is no longer the sharpest statement of it; chance-level precision@1% is.
+
+### §48 outcome, part 2: the training-set-size curve (2026-11-30, job 64988386)
+
+All eight tasks `COMPLETED` exit `0:0` (≈ 17 min each), 40 run dirs, 40 `DONE`, 120 `energy-*.npz`, no errors. `p2_ablate` was rerun over all 100 runs; the in-artifact `step_curve` reproduces the post-hoc sweep of point 6 exactly (`eqm_only` 0.2683/0.2605/0.2478 against the 0.268/0.261/0.248 computed separately), which cross-validates the two code paths.
+
+| arm | n_train | ρ | precision@1% | lift@1% | precision@5% |
+|---|---:|---:|---:|---:|---:|
+| `direct` supervised, 100% | 127,474 | 0.591 | 0.617 | 61.7 | 0.738 |
+| `direct` supervised, 50% | 63,737 | 0.584 | 0.599 | 59.9 | 0.730 |
+| `direct` supervised, 25% | 31,868 | 0.583 | 0.514 | 51.4 | 0.700 |
+| `dot` supervised, 100% | 127,474 | 0.480 | 0.644 | 64.3 | 0.756 |
+| `dot` supervised, 50% | 63,737 | 0.496 | 0.614 | 61.4 | 0.745 |
+| `dot` supervised, 25% | 31,868 | 0.489 | 0.589 | 58.9 | 0.731 |
+
+**The two metrics dissociate on the data axis, and the dissociation is the result.** Global rank correlation is **saturated**: a 4× reduction in training data costs `direct` 0.007 ρ (0.591 → 0.583), and `dot` is non-monotone (0.480 → 0.496 → 0.489), i.e. within noise. Top-of-ranking precision is **not** saturated: precision@1% falls 0.617 → 0.514 for `direct` (−0.103) and 0.644 → 0.589 for `dot` (−0.055), monotonically in both, with precision@5% falling more gently (0.738 → 0.700). So 32,000 labelled genotypes already fix the global ordering of this landscape, and what the remaining 95,000 buy is **resolution at the top** — which is precisely the quantity Checkpoint 2.3 is about. A study that reported only ρ would have concluded that GB1 labels are exhausted at a quarter of the data and that collecting more is wasted; the enrichment metric says the opposite for the only regime a protein engineer uses.
+
+This also settles a confound in part 1's architecture claim. **`direct` at 25% of the labels still beats pairwise ridge at 100% of them, on all five folds** (K +0.073, C +0.133, W +0.255, I +0.149, M +0.012; mean +0.124 against the +0.132 at full data). The +0.132 `architecture` effect is therefore not a data-volume artifact and not a capacity-versus-sample-size trade: the scalar-EqM function class extracts more from a quarter of the labels than a pairwise-linear model extracts from all of them. Rule 3's unanimity requirement is met at the reduced size as well.
+
+**What part 2 does not show.** The size axis was run for the supervised arm only, so this says nothing about how `eqm_only` or `combined` scale with data — in particular, the hypothesis that the transport term is a regularizer that would pay off at *small* labelled sample size is untested and is the natural next experiment (it is the one condition under which `eqm_on_top` could plausibly turn positive). The curve has three points and no sub-25% regime, so no functional form is fitted and no extrapolation to the low-data limit is claimed.
+
+**Checkpoint status.** 2.3 (does the landscape enrich for beneficial variants) and 2.4 (what each ingredient contributes) are **met**, on metrics no calibration can move, for the supervised and combined arms; not met for the label-free arm, at chance. The December 2026 deliverable is complete. What remains blocked on the readout is every statement in evolvability units — walk-gain, the margin test, and all of Checkpoint 3.x — because those apply m = 0.05 in fitness units and so cannot be made calibration-invariant by changing the metric.

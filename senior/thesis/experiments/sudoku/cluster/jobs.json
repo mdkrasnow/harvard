@@ -193,5 +193,19 @@
   "purpose": "\u00a747 amendment-3 support probe (--p2-support-probe): viability vs clean/corrupt AUROC and rho against the cached nulls, from the existing checkpoints",
   "submitted": "2026-11-29",
   "outcome": "COMPLETED 02:32:32, 20/20 runs, g2-support.json. Label-free clean/corrupt AUROC = 1.000 on every run vs viability 0.64: the objective is solved, viability is not identified. Retracts \u00a747's 'failed their own density objective'. Probe had the energy negated; committed file is the exact reflection and the code is fixed"
+ },
+ {
+  "job_id": "64751188",
+  "partition": "gpu_requeue",
+  "purpose": "\u00a748 supervised-only arm on GB1 (P2_GRID 40-59): same architecture and split as \u00a747, fitness labels only, so the '+0.365 for labels' lump can be decomposed",
+  "submitted": "2026-11-29",
+  "outcome": "COMPLETED exit 0:0 on all 4 tasks, 17 min each (supervised has no double-backward through grad E, ~13x the EqM arms' throughput; 3.7 h/task was budgeted). 20 run dirs, 20 DONE, 60 energy-*.npz, no errors"
+ },
+ {
+  "job_id": "64988386",
+  "partition": "gpu_requeue",
+  "purpose": "\u00a748 training-set-size curve (P2_GRID 60-99): supervised arm refit at 50% and 25% of its training set, nested subsamples seeded by SPLIT_SEED",
+  "submitted": "2026-11-30",
+  "outcome": "COMPLETED exit 0:0 on all 8 tasks, ~17 min each. 40 run dirs, 40 DONE, 120 energy-*.npz, no errors. Size curve: rho saturated (direct 0.591/0.584/0.583 at 127k/64k/32k) but precision@1% is not (0.617/0.599/0.514), and direct at 25% of labels still beats pairwise ridge at 100% on 5/5 folds"
  }
 ]
