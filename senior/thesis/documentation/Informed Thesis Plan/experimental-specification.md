@@ -1480,3 +1480,105 @@ This also settles a confound in part 1's architecture claim. **`direct` at 25% o
 **What part 2 does not show.** The size axis was run for the supervised arm only, so this says nothing about how `eqm_only` or `combined` scale with data — in particular, the hypothesis that the transport term is a regularizer that would pay off at *small* labelled sample size is untested and is the natural next experiment (it is the one condition under which `eqm_on_top` could plausibly turn positive). The curve has three points and no sub-25% regime, so no functional form is fitted and no extrapolation to the low-data limit is claimed.
 
 **Checkpoint status.** 2.3 (does the landscape enrich for beneficial variants) and 2.4 (what each ingredient contributes) are **met**, on metrics no calibration can move, for the supervised and combined arms; not met for the label-free arm, at chance. The December 2026 deliverable is complete. What remains blocked on the readout is every statement in evolvability units — walk-gain, the margin test, and all of Checkpoint 3.x — because those apply m = 0.05 in fitness units and so cannot be made calibration-invariant by changing the metric.
+
+## 49. Prospective: the calibration-invariant evolvability instrument (registered 2026-12-01, before any evolvability number is recomputed under it)
+
+§48 answered Checkpoints 2.3/2.4 by changing the metric to one the readout cannot move. That route is closed for Question 3: evolvability applies an improvement margin, so it cannot be made order-invariant by choosing a different summary statistic. §47 amendment 2 rule 5 therefore left every evolvability number blocked, and the thesis's named outcome — predicting evolvability — has been unmeasurable since 2026-11-29.
+
+**The defect is structural, and is not "the readout is miscalibrated".** `Folds.score` runs the same DP on the truth and on the prediction:
+
+```python
+up = measured[nbr] & (np.nan_to_num(f[nbr], nan=-np.inf) > f[:, None]+margin)
+...
+return dict(walk_gain=W-f, beneficial=up.mean(1), best_step=...)
+```
+
+The predicted side depends on the calibration **twice**, by two different mechanisms. (i) `p[nbr] > p[i] + m` is a *shifted* comparison, so the improvement DAG's topology is not invariant under a strictly monotone reparameterization of `p`. (ii) `W − f` is a difference of *values*, so even holding the DAG fixed, the gain magnitudes are not invariant. Supplying a better `p → fitness` map satisfies both dependencies; it does not remove either. Any such map is fit on an inner split, and §47 amendment 2 measured what that costs: ≈ 0.33 ρ on the nulls, 0.156 ρ on a ridge control, with the null *ordering* inverting between two equally defensible maps. A metric whose cross-arm comparisons are decided by a nuisance map fit on 10% of the training data is the bug class; a better map is a patch inside it.
+
+**The fix removes the dependence rather than satisfying it.** The predicted side of the DP is run in **quantile units**: `u = rankdata(p)/n` over the fold's measured genotypes (average ranks for ties), with the improvement margin δ in quantile units. The empirical quantile is a monotone map, so the DAG topology and all three gain summaries become functions of the **order of `p` alone**, exactly as §48's ρ and precision@k are. The truth side is untouched and keeps `m = 0.05` of wild-type.
+
+**Why the asymmetry is correct and not a fudge.** `m = 0.05` is motivated by assay noise, which is defined in fitness units — and it is retained in precisely the place where fitness units exist, namely the ground-truth walk we are trying to predict. The model side does not need a physically calibrated margin; it needs to rank starting sequences by predicted improvement potential. The reported score remains Spearman ρ between a predicted walk-gain and a **physically defined** true walk-gain, so the quantity being predicted is unchanged from §46. What changes is that the predictor's contribution enters only through its ordering.
+
+**δ is a property of the data, not of any model.** For each fold, δ is the quantile equivalent of `m` on the inner split's fitness CDF: the mean probability mass spanned by a step of `m` in fitness units, `mean_i [ F̂(f_i + m) − F̂(f_i) ]` over the inner split. It is computed from `F` alone and is therefore **identical for every arm, null and baseline**. This is the cross-arm comparability that amendment 2 rule 4 found the isotonic readout destroys: there, each predictor got its own fitted map and the comparison crossed instruments; here, every predictor is scored against the same threshold.
+
+**Registered protocol.**
+
+1. **Scope:** all 100 cached runs plus both nulls and the cached pairwise-ridge predictions, from the energies already on disk. No retraining, no refitting.
+2. **Eval-step selection:** inner-split Spearman of −E against fitness, identical to §48 and for the same reason — selecting on a calibrated r² would reintroduce a nuisance map through the selection rule.
+3. **Reported statistics:** ρ for `walk_gain`, `beneficial` and `best_step`, per fold and per seed. `r²` is **not** reported: it compares a quantile to a fitness and is meaningless here, which is itself a consequence of having removed the units.
+4. **Collapse convention:** a constant predictor maps to a constant quantile, hence an empty DAG and zero walk-gain everywhere, which `Folds._rho` already scores 0.0. A collapsed arm therefore scores 0 rather than raising — the §47 `readout()` ValueError path has no analogue and is not used.
+5. **Retirement:** the isotonic and linear readouts are retired from the primary path. §46's 0.572 and every §47 walk-gain number become instrument-dependent history and are **not** comparators for anything computed under §49. §48's order-only statistics are unaffected, since they never used a readout.
+
+**Pre-committed decision rules.**
+
+- The primary question is whether `eqm_on_top` — the transport term's contribution on top of supervision — is positive on **evolvability**, given that §48 established it is −0.051 on global rank correlation. A positive value is the thesis's central claim in its strongest available form: the landscape carries applicable local structure that ordinary supervision on the same architecture does not.
+- If `eqm_on_top` is positive on evolvability while negative on ranking, that dissociation is the headline result and must be reported with both numbers together; it is not grounds for dropping the ranking result.
+- If `eqm_on_top` is negative on evolvability as well, the thesis's positive claim fails on GB1 at this size and budget, and that is reported plainly. The §47 amendment-3 identifiability argument already predicts it for the label-free arm; it does not predict it for `combined`, so a negative there is a substantive finding and not a foregone one.
+- If a label-free arm scores above the stronger null on evolvability under this instrument, the §47 primary negative is **restated** as instrument-dependent, since §47's version was decided under a readout this section retires.
+- Sign conventions are fixed before running: `direct` − `dot`, `supervised` − `eqm_only`, `combined` − `supervised`, each averaged over seeds within a fold cell, as in §47 and §48.
+
+### §49 amendment 1 (2026-12-01): the quantile-margin construction fails its own oracle check and is replaced before any model number is reported
+
+The instrument registered above was run once, on all 100 cached runs, and **its output is void**. The defect was caught by an oracle check — scoring the *true fitness* as if it were a prediction — run before any result was written up. It is recorded here rather than discarded, because the failure mode is instructive and the discarded numbers would otherwise look publishable.
+
+**What failed.** δ, the quantile equivalent of `m = 0.05`, came out at **0.432–0.437** across the five folds. GB1's fitness distribution is overwhelmingly concentrated near zero — percentiles 1/10/50/90/99 are 0.000, 0.000, 0.003, 0.046, 2.152 — so a step of 0.05 in fitness units from a typical genotype spans **43% of the probability mass**. Requiring a neighbour to be 43 percentiles higher leaves the predicted improvement DAG almost edgeless, so the predicted walk gain is constant at zero and `Folds._rho` scores it 0.0.
+
+| fold | oracle ρ, walk gain | oracle ρ, beneficial | oracle ρ, best step |
+|---|---:|---:|---:|
+| K | 0.0000 | 0.0000 | −0.0613 |
+| C | 0.1085 | −0.0146 | −0.2974 |
+| W | 0.0000 | 0.0000 | 0.1391 |
+| I | 0.0000 | 0.0000 | 0.0436 |
+| M | 0.0000 | 0.0000 | 0.1807 |
+
+**The instrument could not recover the truth from the truth.** Every model number it produced was therefore measuring the degeneracy of the metric, not a property of a model — and those numbers were not innocuous: they showed `eqm_on_top` *positive* on both kinds (+0.032, +0.020), label-free beating the best null by +0.12, and ridge on top, i.e. a pattern that inverts §48 and would have been read as the thesis's central claim confirmed. It is a reconstruction of noise around a near-constant predicted walk. **Those numbers are retracted in full and no part of them is carried forward.** The raw output is preserved as `g2-evolve-void.json`.
+
+**Why the construction was wrong in principle, not merely mistuned.** A single global margin in quantile units cannot represent a margin in fitness units unless the fitness CDF is uniform. The probability mass spanned by a fixed fitness step varies by orders of magnitude across GB1's range, so no scalar δ reproduces the true edge set — and the true edge set is what the truth side uses. Tuning δ would trade one distorted DAG for another; the construction had no fixed point at the truth.
+
+**The replacement: quantile matching, not a quantile margin.** The predicted side is mapped onto the reference fitness distribution, `p̂ = Q̂_inner(rank(p)/n)`, where `Q̂_inner` is the inner split's empirical fitness quantile function. The physical margin `m = 0.05` is then applied unchanged on **both** sides.
+
+This keeps everything §49 was registered to achieve and fixes what it got wrong:
+
+- **Order-only, hence calibration-free.** `p̂` depends on `p` only through its ranks, so it is exactly invariant under every strictly increasing reparameterization — asserted in `self_test` against an affine map, `expm1`, and a 2.3-power.
+- **In fitness units**, so the margin is applied on the scale where it is physically motivated, on both sides of the comparison.
+- **One instrument for every arm.** `Q̂_inner` is a function of `F` alone; two predictors with the same ordering map to identical values. No degree of freedom is estimated from a predictor's own values, which is precisely what made the isotonic readout non-neutral across arms (amendment 2, rule 4).
+- **It is the canonical monotone representative** of the predictor's equivalence class under increasing maps, so "which calibration" is no longer a choice at all — there is exactly one member of the class that matches the reference distribution.
+- **It passes the oracle check**: ρ = 0.986–0.999 for walk gain, beneficial fraction and best step across all five folds, and is bit-identical under reparameterization. The residual below 1.0 is the inner split's finite quantile resolution, not a bias.
+
+**Process change.** The oracle check is now a permanent assertion inside `Folds.score_q`'s caller and inside `self_test`, not a one-off diagnostic: `p2_evolve` refuses to report any model if the instrument scores below 0.95 on the truth. An instrument whose own ceiling is unmeasured cannot distinguish a weak model from a broken metric, and this section is the proof — the void numbers were internally consistent, had plausible magnitudes, and pointed at the conclusion the thesis wants. Reported ρ values are read against the oracle ceiling, which is recorded per fold in `g2-evolve.json`.
+
+All pre-committed decision rules from §49 carry over unchanged and are still undetermined, because no valid model number has been computed under this instrument.
+
+### §49 outcome: evolvability without a readout (2026-12-01, `g2-evolve.json`)
+
+All 100 cached runs, both nulls and the cached ridge predictions, scored on the amendment-1 instrument. Oracle ceiling, recorded in the artifact and reported beside the models: **K 0.999, C 0.993, W 0.992, I 0.995, M 0.986** — so these ρ are read against ≈ 1 and a shortfall is the model's, not the metric's.
+
+Walk-gain ρ, seeds averaged within fold cells, five-fold means:
+
+| | `eqm_only` | `supervised` | `combined` | ridge o2 | profile | Potts |
+|---|---:|---:|---:|---:|---:|---:|
+| `direct` | 0.172 | **0.559** | 0.547 | 0.414 | 0.416 | −0.090 |
+| `dot` | 0.183 | 0.526 | **0.585** | 0.414 | 0.416 | −0.090 |
+
+| component | `direct` | `dot` | unanimous over folds |
+|---|---:|---:|---|
+| `architecture` = supervised − ridge | +0.145 | +0.111 | **no** (M negative for both; K also for `direct`) |
+| `supervision` = supervised − eqm_only | +0.387 | +0.342 | **no** (K −0.109 for `direct`, C −0.029 for `dot`) |
+| `eqm_on_top` = combined − supervised | **−0.012** | **+0.059** | **no** (signs mixed within both kinds) |
+| `labelfree_vs_best_null` | −0.243 | −0.232 | **yes, 5/5 negative for both** |
+
+**1. The §47 primary negative is confirmed, and is now instrument-independent.** The label-free arms sit **below the stronger null on all five folds for both kinds**, by 0.23–0.24 ρ. The §49 rule that would have restated §47 as instrument-dependent did **not** fire. This matters more than it looks: §47's central negative was measured through a readout that §47 amendment 2 then showed to be non-neutral and that §49 retires entirely. The negative survives its instrument being thrown away, which is the strongest form in which it can be held. Taken with amendment 3 (the transport objective is *solved*, clean/corrupt AUROC 1.000) and §48 (chance-level enrichment), the label-free result is now established three independent ways.
+
+**2. The thesis's central positive claim is not established, and is not refuted either.** `eqm_on_top` — what the transport term adds on top of supervision on the metric the thesis is named for — is **−0.012 for `direct` and +0.059 for `dot`**, with mixed signs within both kinds (`direct` K +0.264, M −0.255; `dot` M +0.188, C −0.021). The fold-to-fold spread is an order of magnitude larger than the mean. By the pre-committed unanimity requirement this is **unresolved at five folds**, and it must be reported that way rather than as either a positive or a negative.
+
+What can be said is narrower and still worth saying: §48 found `eqm_on_top` reliably *negative* on global ranking (−0.051, 5/5 folds both kinds). On evolvability the same comparison is not reliably negative, and for `dot` the point estimate is positive. **So the transport term's cost is specific to global ranking and does not demonstrably carry over to the local improvement structure evolvability measures.** That is the dissociation §49 was registered to look for, in its weakest honest form: the sign flips but does not stabilize.
+
+**3. `direct`'s advantage over `dot` is a ranking phenomenon, not an evolvability one.** §48 found `direct` > `dot` on 15/15 fold × objective cells on ρ-against-fitness. On evolvability the same contrast has means of −0.011 (`eqm_only`), +0.034 (`supervised`) and −0.037 (`combined`), **none unanimous** — fold K alone moves the supervised contrast by −0.626 while fold C moves it by +0.502. The §48 architectural claim therefore does **not** extend to evolvability at this sample size, and §48's scope limit ("about ranking held-out fitness, not about walk-gain") was the right one to have written.
+
+**4. Supervision again does nearly all the work, and the scalar architecture beats ridge on mean but not unanimously.** `supervision` is +0.387/+0.342 against `eqm_on_top`'s ≈ 0, so on evolvability as on ranking, the labels are the mechanism. `architecture` is +0.145/+0.111 but fails unanimity on fold M, so by rule 3 no architecture claim is made on evolvability — in contrast to §48, where `direct` cleared 5/5 against ridge on ranking.
+
+**5. A §47 amendment-2 open question closes.** Rule 5 fired there partly because the null ordering inverted between calibrations (isotonic: profile 0.469 ≫ Potts 0.120; linear: Potts 0.452 > profile 0.437), leaving the identity of the "stronger null" calibration-dependent. On the readout-free instrument the ordering is unambiguous and extreme: **profile +0.416, Potts −0.090**. The pairwise Potts density is *anti*-correlated with evolvability on four of five folds despite being the better density fit (§47: AUROC 0.905 vs 0.889). So the density-versus-landscape dissociation that §47 claimed and amendment 2 retracted as an isotonic artifact is **reinstated** — it is real, it is visible without any calibration, and it is stronger than §47 stated. Adding pairwise couplings improves the density and destroys the evolvability ordering.
+
+**Consolidated reading.** On the thesis's named outcome, with no readout anywhere in the measurement: supervision predicts evolvability (ρ ≈ 0.53–0.56 against an oracle ceiling of ≈ 0.99), the scalar architecture is probably worth ≈ 0.11–0.15 over pairwise ridge but not provably so at five folds, EqM training on top of supervision is worth nothing resolvable, and the label-free density arm is decisively below the independent-site null. The thesis's negative results are now robust and multiply-confirmed; its positive claim about EqM-specific geometry is undetermined on GB1 and would need either more folds or a landscape where the label-free objective is identified (amendment 3) to resolve.
+
+**Checkpoint status.** 3.3 and 3.4 are measurable again and partially answered: neighbourhood summaries (walk gain, beneficial fraction, best one-step gain) are predicted at ρ ≈ 0.5 by the supervised arms, and the §49 instrument supplies the identical-summaries-from-supervised-predictors comparison that 3.4 requires. What 3.4 asks beyond this — whether an advantage persists *at matched sequence-level accuracy* — is not answered, because no EqM advantage is established to condition on.

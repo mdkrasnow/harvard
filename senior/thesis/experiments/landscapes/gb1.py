@@ -15,7 +15,7 @@ import sys
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+from scipy.stats import rankdata, spearmanr
 from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import RidgeCV
 from sklearn.model_selection import GroupKFold
@@ -55,6 +55,26 @@ def evolvability(f, nbr, measured, margin):
                 best_step=np.maximum(0, np.where(measured[nbr], gain, -np.inf).max(1)))
 
 
+def quantile_match(p, measured, fref):
+    """Map `p` onto the reference fitness distribution by matching quantiles (spec §49 amendment 1).
+
+    The canonical monotone representative of `p`'s equivalence class under increasing maps: the
+    output depends on `p` ONLY through its order, yet it carries genuine fitness units, so the
+    physical margin m = 0.05 applies unchanged on the predicted side of the DP. Two predictors that
+    rank the genotypes identically map to identical values, and `fref` is the inner-split fitness
+    alone, so unlike a fitted readout no degree of freedom is estimated from the predictor's own
+    values and every arm is scored on one instrument (§47 amendment 2, rule 4).
+
+    Average ranks for ties: a constant predictor must map to a constant, so that its improvement DAG
+    is empty and `Folds._rho` scores it 0.0. With ordinal tie-breaking it would instead map to a
+    ramp in genotype-id order and the DP would manufacture structure out of the index."""
+    out = np.full(len(p), np.nan)
+    i = np.flatnonzero(measured)
+    f = np.sort(np.asarray(fref))
+    out[i] = np.interp((rankdata(p[i])-0.5)/len(i), (np.arange(len(f))+0.5)/len(f), f)
+    return out
+
+
 class Folds:
     """One fold per site-39 residue: the held-out region is that residue's complete 3-site sublandscape."""
 
@@ -86,6 +106,33 @@ class Folds:
     def truth(self, a):
         nodes, sub, m = self.cubes[a]
         return evolvability(self.F[nodes], sub, m, self.margin)
+
+    def score_q(self, fhat_by_fold, fref_by_fold):
+        """Calibration-invariant evolvability (spec §49): the predicted side of the DP runs on the
+        prediction quantile-matched to `fref_by_fold[fold]` (that fold's inner-split fitness), so
+        every statistic is a function of the prediction's ORDER alone while the physical margin
+        m = 0.05 still applies on both sides. No r² is returned: it is a calibration statistic, and
+        removing the calibration is the point.
+
+        `self_test` asserts the oracle property this relies on -- a predictor equal to the true
+        fitness scores ρ ≈ 1 -- because an instrument whose own ceiling is unknown cannot tell a
+        weak model from a broken metric."""
+        rows = []
+        for a in self.evaluable:
+            nodes, sub, m = self.cubes[a]
+            c = self.centers[a]
+            # Quantile-match over ALL measured genotypes, then restrict to the cube. Matching inside
+            # the cube would map its 8,000 ranks onto a distribution they do not follow -- a held-out
+            # 3-site sublandscape is not a random sample of the landscape -- and the oracle check
+            # drops to 0.75-0.92. The cube's own fitness would be the matching reference that fixes
+            # that, and it is exactly the held-out label, so it cannot be used.
+            p = quantile_match(np.asarray(fhat_by_fold[a]), self.measured, fref_by_fold[AA[a]])
+            et = evolvability(self.F[nodes], sub, m, self.margin)
+            ep = evolvability(p[nodes], sub, m, self.margin)
+            rows.append(dict(fold=AA[a], n=len(c),
+                             **{k: self._rho(ep[k][c], et[k][c]) for k in et}))
+        mean = {k: float(np.mean([r[k] for r in rows])) for k in rows[0] if k not in ('fold', 'n')}
+        return dict(mean=mean, folds=rows)
 
     def score(self, fhat_by_fold):
         """fhat_by_fold[a]: predictions over all 160,000 from the model that did not train on fold a."""

@@ -225,3 +225,43 @@ GB1's labels are exhausted at a quarter of the data.
 +0.132 at full data), so the architecture effect is not a data-volume artifact. Untested: how
 `eqm_only`/`combined` scale with data — the transport-as-regularizer hypothesis at small n is the one
 condition where `eqm_on_top` could turn positive.
+
+## Evolvability without a readout (spec §49, `g2-evolve.json`)
+
+§48 answered 2.3/2.4 by switching to order-only metrics. That trick does not work for evolvability,
+which applies an improvement margin and so cannot be made order-invariant by choosing a different
+summary. The fix is to remove the calibration's freedom instead: map the prediction onto the
+inner-split fitness distribution by **quantile matching**, `p̂ = Q̂_inner(rank(p)/n)`, and keep the
+physical m = 0.05 on both sides of the DP. `p̂` depends on `p` only through its order, so it is the
+canonical monotone representative of `p`'s equivalence class — there is no readout left to choose —
+and it carries fitness units, so the margin stays physical.
+
+**Always report the oracle ceiling.** Scoring the true fitness as if it were a prediction gives
+0.986–0.999 here. The first attempt at §49 used a global *quantile* margin instead and scored the
+truth at **0.0** on 4/5 folds: GB1's fitness is so concentrated (percentiles 1/10/50/90 = 0, 0, 0.003,
+0.046) that a 0.05 step spans 43% of the mass, leaving the predicted DAG edgeless. It produced
+plausible-looking numbers that pointed the thesis's way, and they were pure metric degeneracy
+(`g2-evolve-void.json`). `p2_evolve` now refuses to report models if the oracle drops below 0.95.
+
+Walk-gain ρ (oracle ≈ 0.99):
+
+| | `eqm_only` | `supervised` | `combined` | ridge o2 | profile | Potts |
+|---|---:|---:|---:|---:|---:|---:|
+| `direct` | 0.172 | **0.559** | 0.547 | 0.414 | 0.416 | −0.090 |
+| `dot` | 0.183 | 0.526 | **0.585** | 0.414 | 0.416 | −0.090 |
+
+- **§47's primary negative is confirmed without a readout**: label-free is below the stronger null on
+  **5/5 folds for both kinds** (−0.24, −0.23). It survives discarding the instrument it was measured
+  on — the strongest form the claim can take.
+- **`eqm_on_top` is unresolved on evolvability**: −0.012 (`direct`), +0.059 (`dot`), signs mixed
+  within both kinds, spread ≫ mean. §48's reliable −0.051 on *ranking* does not demonstrably carry
+  over, so the transport term's cost looks specific to global ranking.
+- **`direct` > `dot` does not transfer.** 15/15 on ranking (§48); on evolvability the means are
+  −0.011/+0.034/−0.037 and none unanimous. §48's scope limit was the right one.
+- **Supervision is again the mechanism** (+0.387/+0.342). `architecture` is +0.145/+0.111 but fails
+  unanimity on fold M, so no architecture claim is made on evolvability.
+- **Potts is anti-correlated with evolvability** (−0.090) while being the better *density* (§47 AUROC
+  0.905 vs 0.889). The density-vs-landscape dissociation §47 claimed and amendment 2 retracted as an
+  isotonic artifact is **reinstated**, calibration-free and stronger.
+
+    python g1_eqm.py --p2-evolve OUTDIR DATA     # -> g2-evolve.json, cached energies only

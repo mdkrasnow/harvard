@@ -15,6 +15,7 @@ thing for a density and for a regression.
     python g1_eqm.py --p2-run INDEX OUTDIR DATA   # one of the 40 runs (array task), preemption-safe
     python g1_eqm.py --p2-analyze OUTDIR DATA     # -> g2-results.json
     python g1_eqm.py --p2-ablate OUTDIR DATA      # §48 three-way ablation -> g2-ablation.json
+    python g1_eqm.py --p2-evolve OUTDIR DATA      # §49 evolvability, no readout -> g2-evolve.json
 """
 import json
 import os
@@ -760,6 +761,104 @@ def p2_ablate(root, data_dir):
         print('HARNESS DEFECT: supervised does not beat eqm_only on rho for', defect, flush=True)
 
 
+def p2_evolve(root, data_dir):
+    """Spec §49: evolvability for all 100 cached runs, both nulls and the cached ridge predictions,
+    on the calibration-invariant instrument. The predicted side of the DP runs on the prediction
+    quantile-matched to the inner-split fitness, so no readout appears anywhere while the physical
+    m = 0.05 still applies on both sides. No retraining."""
+    out = HERE/'g2-evolve.json'
+    assert not out.exists(), 'refusing to overwrite'
+    root, F = Path(root), gb1.load(data_dir)
+    folds = gb1.Folds(F)
+    fref = {v: F[split(F, v)[1]] for v in P2_FOLDS}  # quantile-match reference: inner split only
+    res = dict(protocol='spec §49 amendment 1', margin=float(folds.margin),
+               step_selection='inner-split Spearman of -E vs fitness', runs={}, baselines={})
+
+    def one(fold, pred):  # one fold, scored through Folds.score_q without disturbing `evaluable`
+        a = AA.index(fold)
+        keep, folds.evaluable = folds.evaluable, [a]
+        try:
+            return folds.score_q({a: pred}, fref)['folds'][0]
+        finally:
+            folds.evaluable = keep
+
+    # The instrument's own ceiling, recorded beside the models: every rho below is read against it.
+    # A metric whose ceiling is unknown cannot distinguish a weak model from a broken measurement,
+    # which is exactly how the amendment-1 defect was caught.
+    res['oracle'] = {v: one(v, F) for v in P2_FOLDS}
+    print('oracle (predictor = true fitness)',
+          {v: round(r['walk_gain'], 4) for v, r in res['oracle'].items()}, flush=True)
+    assert min(r['walk_gain'] for r in res['oracle'].values()) > 0.95, \
+        'the instrument cannot recover the truth from the truth: fix the metric, do not report models'
+
+    for v in P2_FOLDS:
+        res['baselines'][f'ridge-{v}'] = one(v, np.load(root/f'ridge-o2-{v}.npy'))
+        for null in ('potts', 'profile'):  # cached `E` is -log-density, so the predictor is -E
+            z = np.load(root/f'{null}-{v}.npz', allow_pickle=False)['E']
+            res['baselines'][f'{null}-{v}'] = one(v, -z)
+        print('  baselines', v, {k: round(res['baselines'][f'{k}-{v}']['walk_gain'], 3)
+                                 for k in ('ridge', 'potts', 'profile')}, flush=True)
+
+    for cfg in P2_GRID:
+        d = root/p2_name(cfg)
+        if not (d/'DONE').exists():
+            print('MISSING', p2_name(cfg), flush=True)
+            continue
+        _, inner, _ = split(F, cfg['fold'])
+        pick = None
+        for step in P2_EVALS:
+            p = d/f'energy-{step:07d}.npz'
+            if not p.exists():
+                continue
+            e = np.load(p)['ema']
+            ri = gb1.Folds._rho(-e[inner], F[inner])
+            if pick is None or ri > pick[0]:
+                pick = (ri, step, e)
+        assert pick is not None, f'no eval dumps in {d}'
+        r = one(cfg['fold'], -pick[2])
+        r.update(cfg, frac=cfg.get('frac', 1.0), step=pick[1], inner_rho=pick[0])
+        res['runs'][p2_name(cfg)] = r
+        out.write_text(json.dumps(res, indent=1))  # per-run, so a late failure keeps the earlier work
+        print(p2_name(cfg), 'step %d walk %+.3f ben %+.3f best %+.3f'
+              % (r['step'], r['walk_gain'], r['beneficial'], r['best_step']), flush=True)
+
+    def cell(kind, obj, v, key, frac=1.0):  # seeds averaged within an arm x fold cell, as in §47/§48
+        x = [res['runs'][n][key] for s in P2_SEEDS
+             for n in [p2_name(dict(kind=kind, objective=obj, fold=v, seed=s, frac=frac))]
+             if n in res['runs']]
+        return float(np.mean(x)) if x else None
+
+    dec = {}
+    for key in ('walk_gain', 'beneficial', 'best_step'):
+        for kind in ('direct', 'dot'):
+            rows = {}
+            for v in P2_FOLDS:
+                eqm, sup, comb = (cell(kind, o, v, key) for o in ('eqm_only', 'supervised', 'combined'))
+                if None in (eqm, sup, comb):
+                    continue
+                b = {n: res['baselines'][f'{n}-{v}'][key] for n in ('ridge', 'potts', 'profile')}
+                rows[v] = dict(eqm_only=round(eqm, 4), supervised=round(sup, 4), combined=round(comb, 4),
+                               **{n: round(x, 4) for n, x in b.items()},
+                               architecture=round(sup-b['ridge'], 4), supervision=round(sup-eqm, 4),
+                               eqm_on_top=round(comb-sup, 4), total=round(comb-eqm, 4),
+                               labelfree_vs_best_null=round(eqm-max(b['potts'], b['profile']), 4))
+            dec[f'{kind}-{key}'] = dict(per_fold=rows, mean={
+                k: round(float(np.mean([r[k] for r in rows.values()])), 4) for k in next(iter(rows.values()))
+            } if rows else None)
+    res['decomposition'] = dec
+    res['direct_minus_dot'] = {
+        f'{o}-{key}': dict(per_fold={v: round(cell('direct', o, v, key)-cell('dot', o, v, key), 4)
+                                     for v in P2_FOLDS
+                                     if cell('direct', o, v, key) is not None and cell('dot', o, v, key) is not None})
+        for key in ('walk_gain',) for o in ('eqm_only', 'supervised', 'combined')}
+    for k, v in res['direct_minus_dot'].items():
+        p = list(v['per_fold'].values())
+        v['mean'] = round(float(np.mean(p)), 4) if p else None
+        v['all_same_sign'] = bool(p) and len(set(np.sign(p))) == 1
+    out.write_text(json.dumps(res, indent=1))
+    print(json.dumps({k: v['mean'] for k, v in dec.items() if k.endswith('walk_gain')}, indent=1))
+
+
 def p2_smoke(data_dir):
     """Every arm trains tiny on CPU and dumps energies; kill-and-resume is bit-exact; the null fits."""
     import tempfile
@@ -837,6 +936,35 @@ def self_test():
     assert _rank(fv, fv)['top1'] == 1.0 and _rank(fv, fv)['lift1'] == 100.0, 'perfect ranking is top1=1'
     assert abs(_rank(rng.random(4000), rng.random(4000))['lift5']-1) < 0.5, 'chance lift is ~1'
 
+    # §49: the evolvability instrument must be EXACTLY invariant to any strictly increasing map of
+    # the prediction. That invariance is the whole point of the section -- it is what retires the
+    # readout rather than patching it -- so it is asserted on the real DP, not argued for in prose.
+    Fq = np.full(160000, np.nan)
+    sm = rng.random(160000) < 0.95
+    Fq[sm] = rng.random(sm.sum())
+    fq = gb1.Folds(Fq)
+    a0 = fq.evaluable[0]
+    fq.evaluable = [a0]  # score_q iterates `evaluable`; the synthetic landscape makes all 20 so
+    fr = {AA[a0]: Fq[np.flatnonzero(sm)[:5000]]}
+    pr = rng.standard_normal(160000)
+    ref = fq.score_q({a0: pr}, fr)['folds'][0]
+    for g in (lambda z: 7*z+3, np.expm1, lambda z: np.sign(z)*np.abs(z)**2.3):
+        got = fq.score_q({a0: g(pr)}, fr)['folds'][0]
+        assert all(got[k] == ref[k] for k in ('walk_gain', 'beneficial', 'best_step')), \
+            'score_q moved under a monotone map of the prediction'
+    # THE ORACLE PROPERTY. §49's first construction used a global quantile margin and silently failed
+    # it -- on GB1's fitness distribution a 0.05 step spans 43% of the mass, so the predicted DAG was
+    # nearly edgeless and even the truth scored 0.0. An instrument is only usable if it recovers the
+    # truth from the truth, so that ceiling is asserted here rather than checked once by hand.
+    orc = fq.score_q({a0: Fq}, fr)['folds'][0]
+    assert all(orc[k] > 0.95 for k in ('walk_gain', 'beneficial', 'best_step')), \
+        f'score_q must recover the truth from the truth, got {orc}'
+    # A collapsed predictor must score 0, not manufacture structure out of the genotype index: the
+    # quantile-match of a constant is constant only because quantile_match averages ties.
+    cz = fq.score_q({a0: np.zeros(160000)}, fr)['folds'][0]
+    assert cz['walk_gain'] == 0.0 and cz['beneficial'] == 0.0, 'a constant predictor must score 0'
+    assert np.ptp(gb1.quantile_match(np.zeros(100), np.ones(100, bool), Fq[sm])) == 0, 'ties must average'
+
     # Both calibrations must agree on orientation and must refuse a negatively-ordered energy
     # identically, so a collapse means the same thing in the primary and in the sensitivity.
     for kind in ('isotonic', 'linear'):
@@ -888,6 +1016,9 @@ if __name__ == '__main__':
     elif '--p2-rescore' in a:
         i = a.index('--p2-rescore')
         p2_rescore(a[i+1], a[i+2])
+    elif '--p2-evolve' in a:
+        i = a.index('--p2-evolve')
+        p2_evolve(a[i+1], a[i+2])
     elif '--p2-ablate' in a:
         i = a.index('--p2-ablate')
         p2_ablate(a[i+1], a[i+2])
